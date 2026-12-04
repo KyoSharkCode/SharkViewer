@@ -625,6 +625,17 @@ impl ViewerApp {
         if let Some(error) = &self.audio_error {
             ui.label(RichText::new(error).font(theme::body(theme::TAM_TEXTO_PEQUENO)).color(theme::AVISO));
         }
+        if let Some(session) = &self.audio {
+            // What the sound is doing, to tell what is wrong if it sounds wrong.
+            let format = |(rate, channels): (u32, u16)| format!("{} kHz · {channels} can.", video::fps_label(rate as f64 / 1000.0));
+            let stats = session.stats();
+            let text = trf(
+                "{} → {} · retraso {} ms · cortes {}",
+                "{} → {} · delay {} ms · dropouts {}",
+                &[&format(session.input_format), &format(session.output_format), &format!("{:.0}", stats.delay_ms), &(stats.underruns + stats.overruns).to_string()],
+            );
+            ui.label(RichText::new(text).font(theme::body(theme::TAM_TEXTO_PEQUENO)).color(theme::TEXTO_DESACTIVADO));
+        }
 
         ui.add_space(4.0);
         ui.label(RichText::new(tr("Pantalla", "Display")).font(theme::bold(theme::TAM_TEXTO)).color(theme::TEXTO));

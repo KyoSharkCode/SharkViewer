@@ -9,7 +9,7 @@ use std::sync::{Arc, Mutex};
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use cpal::{SampleFormat, SizedSample, StreamConfig};
 
-use self::bridge::{gain, map_channels, Bridge, Resampler};
+use self::bridge::{gain, map_channels, Bridge, Resampler, Stats};
 use crate::i18n::trf;
 
 /// Volume and mute, shared with the output thread.
@@ -83,6 +83,10 @@ pub struct Session {
     pub failed: Arc<Mutex<Option<String>>>,
     pub input_name: String,
     pub output_name: String,
+    bridge: Arc<Mutex<Bridge>>,
+    /// Sample rate and channels of each side.
+    pub input_format: (u32, u16),
+    pub output_format: (u32, u16),
 }
 
 fn find(devices: impl Iterator<Item = cpal::Device>, name: &str) -> Option<cpal::Device> {
@@ -142,7 +146,7 @@ impl Session {
         .map_err(|e| error(input, &e))?;
 
         // Playback: out of the queue, at the chosen volume.
-        let pull_bridge = bridge;
+        let pull_bridge = bridge.clone();
         let on_output = move |samples: &mut [f32]| {
             pull_bridge.lock().unwrap().pull(samples);
             let gain = controls.gain();
@@ -164,7 +168,15 @@ impl Session {
             failed,
             input_name: input.to_string(),
             output_name: device_name(&output_device).unwrap_or_default(),
+            bridge,
+            input_format: (in_rate, in_channels as u16),
+            output_format: (out_rate, out_channels as u16),
         })
+    }
+
+    /// How the queue between both sides is doing.
+    pub fn stats(&self) -> Stats {
+        self.bridge.lock().unwrap().stats()
     }
 
     pub fn failure(&self) -> Option<String> {

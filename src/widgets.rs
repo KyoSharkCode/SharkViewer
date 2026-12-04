@@ -106,7 +106,10 @@ pub fn selector(ui: &mut Ui, id: &str, label: &str, options: &[String], selected
             let galley = ui.painter().layout(text.to_string(), theme::body(theme::TAM_TEXTO), theme::TEXTO, f32::INFINITY);
             let painter = ui.painter().with_clip_rect(text_rect);
             painter.galley(pos2(text_rect.left(), rect.center().y - galley.size().y / 2.0), galley, theme::TEXTO);
-            ui.painter().text(pos2(rect.right() - 10.0, rect.center().y), Align2::RIGHT_CENTER, "▾", theme::body(theme::TAM_TEXTO), theme::TEXTO_SECUNDARIO);
+            // The "▾" of SharkCut, drawn: not every font on Windows has it.
+            let tip = pos2(rect.right() - 13.0, rect.center().y + 2.5);
+            let arrow = vec![tip + vec2(-4.0, -5.0), tip + vec2(4.0, -5.0), tip];
+            ui.painter().add(egui::Shape::convex_polygon(arrow, theme::TEXTO_SECUNDARIO, Stroke::NONE));
         }
         let frame = Frame::NONE
             .fill(theme::PANEL)

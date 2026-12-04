@@ -22,8 +22,10 @@ Gratuita y de código abierto, escrita en Rust (sin navegador embebido: se compi
   espera y vuelve a conectarse en cuanto puede. Si la conectas en otro puerto USB, la
   reconoce por su nombre.
 - **Sonido sincronizado.** Busca sola la entrada de audio de la capturadora (por ejemplo,
-  la de una Elgato 4K S) y la manda a tus altavoces o auriculares con una cola de unos
-  20 ms, que no deja que el sonido se atrase respecto a la imagen.
+  la de una Elgato 4K S) y la manda a tus altavoces o auriculares con la cola más corta
+  que permiten los dos dispositivos. Si sus relojes se separan, corrige la diferencia
+  cambiando la velocidad una fracción inaudible, en vez de cortar el sonido, así que el
+  audio no se atrasa respecto a la imagen ni suena entrecortado.
 - **Una interfaz que no estorba.** Con **H** se oculta del todo; el puntero también
   desaparece cuando no lo mueves.
 - **En español y en inglés.** Por defecto, el idioma de Windows; se cambia en los ajustes.

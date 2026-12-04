@@ -1,17 +1,27 @@
 //! The short queue between the capture's sound and the speakers.
 //!
-//! Capture and output run on clocks that never quite agree, and on different
-//! threads. The queue keeps about [`TARGET_MS`] of sound: if it grows past
-//! [`MAX_MS`] (the capture runs fast) the oldest sound is dropped, so the delay
-//! cannot pile up; if it runs dry (the capture runs slow) the output plays
-//! silence until there is [`TARGET_MS`] again, instead of crackling.
+//! Capture and output run on clocks that never quite agree, on different
+//! threads, and each hands over sound in blocks of its own size (10 ms is
+//! usual, but some drivers and virtual devices such as Wave Link use much
+//! larger ones). The queue adapts to both:
+//!
+//! - It keeps as little sound as the two block sizes allow (never less than
+//!   [`MIN_TARGET_MS`]), so it does not run dry between blocks.
+//! - When the clocks drift apart, it corrects the level gently: it plays one
+//!   block one sample shorter or longer, stretched smoothly. That is a speed
+//!   change of a fraction of a percent, which cannot be heard, instead of
+//!   cutting sound or inserting silence (which sounds choppy or "metallic").
+//! - Only after a real hiccup (the computer stalled) does it drop or wait.
 
 use std::collections::VecDeque;
 
-/// Sound kept waiting, in milliseconds.
-pub const TARGET_MS: u32 = 20;
-/// Beyond this, the oldest sound is dropped down to [`TARGET_MS`].
-pub const MAX_MS: u32 = 60;
+/// The least sound kept waiting, in milliseconds.
+pub const MIN_TARGET_MS: u32 = 15;
+/// How far the level may wander from its target before it is nudged back.
+const SLACK_MS: f64 = 6.0;
+/// Beyond the target and a block of each side, this much more sound means a
+/// hiccup: the excess is dropped at once.
+const HICCUP_MS: u32 = 80;
 
 /// Takes the capture's channels to the output's.
 pub fn map_channels(input: &[f32], output: &mut [f32]) {
@@ -106,50 +116,182 @@ impl Resampler {
 pub struct Bridge {
     queue: VecDeque<f32>,
     channels: usize,
-    target: usize,
-    max: usize,
-    /// Waiting to reach `target` again after running dry.
+    rate: u32,
+    /// Largest blocks seen lately, in frames (they slowly forget a one-off).
+    input_block: f64,
+    output_block: f64,
+    /// Level of the queue just before each pull, averaged, in frames.
+    level: f64,
+    /// Lowest level before a pull in the current window, and in the last one.
+    window_low: usize,
+    window_pulls: usize,
+    low: Option<usize>,
+    /// Waiting to reach the target (at the start, or after running dry).
     filling: bool,
-    /// Times the output ran dry and times sound was dropped, for diagnosis.
+    /// For diagnosis: times it ran dry, hiccups dropped and gentle corrections.
+    pub underruns: u64,
+    pub overruns: u64,
+    pub nudges: u64,
+}
+
+/// Statistics of the queue, for the interface.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Stats {
+    pub delay_ms: f64,
     pub underruns: u64,
     pub overruns: u64,
 }
 
 impl Bridge {
     pub fn new(channels: usize, rate: u32) -> Bridge {
-        let frames = |ms: u32| (rate as usize * ms as usize / 1000).max(1) * channels;
-        Bridge { queue: VecDeque::new(), channels, target: frames(TARGET_MS), max: frames(MAX_MS), filling: true, underruns: 0, overruns: 0 }
+        Bridge {
+            queue: VecDeque::new(),
+            channels: channels.max(1),
+            rate: rate.max(1),
+            input_block: 0.0,
+            output_block: 0.0,
+            level: 0.0,
+            window_low: usize::MAX,
+            window_pulls: 0,
+            low: None,
+            filling: true,
+            underruns: 0,
+            overruns: 0,
+            nudges: 0,
+        }
+    }
+
+    fn frames(&self, ms: f64) -> f64 {
+        self.rate as f64 * ms / 1000.0
+    }
+
+    /// Frames waiting.
+    fn waiting(&self) -> usize {
+        self.queue.len() / self.channels
+    }
+
+    /// The level to keep, in frames: enough for an output block to find a
+    /// full block waiting even just before the next input block arrives.
+    fn target(&self) -> f64 {
+        (self.floor() + self.frames(SLACK_MS / 2.0)).max(self.frames(MIN_TARGET_MS as f64))
+    }
+
+    fn remember(&self, block: f64, frames: usize) -> f64 {
+        // The largest block, forgetting a one-off one over a few seconds; a
+        // block of more than 100 ms is a hiccup, not the device's size.
+        (block * 0.998).max((frames as f64).min(self.frames(100.0)))
+    }
+
+    /// The lowest the queue should get just before a pull: a full output
+    /// block, plus an input block in case the input is one block late (it
+    /// happens whenever the two sides' blocks fall in step), and a little more.
+    fn floor(&self) -> f64 {
+        self.output_block + self.input_block + self.frames(4.0)
     }
 
     /// Adds interleaved samples, already in the output's channels and rate.
     pub fn push(&mut self, samples: &[f32]) {
+        self.input_block = self.remember(self.input_block, samples.len() / self.channels);
         self.queue.extend(samples);
-        if self.queue.len() > self.max {
-            let excess = self.queue.len() - self.target;
-            // Whole frames only, so channels do not swap.
-            let excess = excess - excess % self.channels.max(1);
-            self.queue.drain(..excess);
+        let limit = self.target() + self.input_block + self.output_block + self.frames(HICCUP_MS as f64);
+        if self.waiting() as f64 > limit {
+            let excess = self.waiting() - self.target().ceil() as usize;
+            self.queue.drain(..excess * self.channels);
+            self.level = self.target();
+            self.low = None;
             self.overruns += 1;
         }
     }
 
-    /// Fills `output` with the oldest sound, or silence while there is too little.
+    /// Fills `output` with the oldest sound; silence while there is too little.
+    ///
+    /// The level that matters is the lowest one just before a pull: when the
+    /// two sides' blocks fall in step, the output may ask twice before the
+    /// input delivers, so an average says little. The lowest level of each
+    /// half second is kept just above a block and a little, gently.
     pub fn pull(&mut self, output: &mut [f32]) {
-        if self.filling && self.queue.len() >= self.target {
-            self.filling = false;
-        }
-        if self.filling || self.queue.len() < output.len() {
-            if !self.filling {
-                self.underruns += 1;
-                self.filling = true;
+        let wanted = output.len() / self.channels;
+        self.output_block = self.remember(self.output_block, wanted);
+        let waiting = self.waiting();
+        if self.filling {
+            if (waiting as f64) < self.target() {
+                output.fill(0.0);
+                return;
             }
-            output.fill(0.0);
+            self.filling = false;
+            // Sound that piled up while silence played is old: it goes.
+            let target = self.target().ceil() as usize;
+            if waiting > target {
+                self.queue.drain(..(waiting - target) * self.channels);
+            }
+            let waiting = self.waiting();
+            self.level = waiting as f64;
+            self.low = None;
+            self.window_low = usize::MAX;
+            self.window_pulls = 0;
+        }
+        let waiting = self.waiting();
+        if waiting < wanted {
+            // Ran dry: what there is, then silence until the queue refills.
+            let available = waiting * self.channels;
+            for (sample, queued) in output.iter_mut().zip(self.queue.drain(..available)) {
+                *sample = queued;
+            }
+            output[available..].fill(0.0);
+            self.underruns += 1;
+            self.filling = true;
             return;
         }
-        let wanted = output.len();
-        for (sample, queued) in output.iter_mut().zip(self.queue.drain(..wanted)) {
-            *sample = queued;
+        self.level += (waiting as f64 - self.level) * 0.05;
+        self.window_low = self.window_low.min(waiting);
+        self.window_pulls += 1;
+        if self.window_pulls as f64 * wanted.max(1) as f64 >= self.frames(500.0) {
+            self.low = Some(self.window_low);
+            self.window_low = usize::MAX;
+            self.window_pulls = 0;
         }
+        // A few frames more or less than asked if the level drifted: at most
+        // 0.2 % of the block, a change of speed nobody can hear.
+        let step = (wanted / 500).max(1);
+        let take = match self.low {
+            Some(low) if low as f64 > self.floor() + self.frames(SLACK_MS) && waiting >= wanted + step => wanted + step,
+            Some(low) if (low as f64) < self.floor() && wanted > step => wanted - step,
+            _ => wanted,
+        };
+        if take != wanted {
+            self.nudges += 1;
+        }
+        self.stretch(output, take);
+    }
+
+    /// Plays `take` queued frames in the length of `output`, interpolating.
+    fn stretch(&mut self, output: &mut [f32], take: usize) {
+        let channels = self.channels;
+        let wanted = output.len() / channels;
+        if take == wanted {
+            for (sample, queued) in output.iter_mut().zip(self.queue.drain(..take * channels)) {
+                *sample = queued;
+            }
+            return;
+        }
+        let step = if wanted > 1 { (take - 1) as f64 / (wanted - 1) as f64 } else { 0.0 };
+        for frame in 0..wanted {
+            let position = frame as f64 * step;
+            let index = position.floor() as usize;
+            let next = (index + 1).min(take - 1);
+            let fraction = (position - index as f64) as f32;
+            for channel in 0..channels {
+                let a = self.queue[index * channels + channel];
+                let b = self.queue[next * channels + channel];
+                output[frame * channels + channel] = a + (b - a) * fraction;
+            }
+        }
+        output[wanted * channels..].fill(0.0);
+        self.queue.drain(..take * channels);
+    }
+
+    pub fn stats(&self) -> Stats {
+        Stats { delay_ms: self.level * 1000.0 / self.rate as f64, underruns: self.underruns, overruns: self.overruns }
     }
 
     /// Samples waiting.
@@ -224,23 +366,112 @@ mod tests {
         }
     }
 
+    /// Runs `seconds` of sound through a bridge: the input hands over blocks of
+    /// `in_block` frames at `in_rate` (its clock, so 48 100 means it runs fast)
+    /// and the output asks for `out_block` frames at 48 000. Returns the bridge
+    /// and whether the sound that came out is the same ramp that went in.
+    fn simulate(in_block: usize, in_rate: f64, out_block: usize, seconds: f64) -> (Bridge, bool) {
+        let mut bridge = Bridge::new(1, 48_000);
+        let (mut next_in, mut next_out) = (0.0f64, 0.0f64);
+        let mut counter = 0.0f32;
+        let mut previous: Option<f32> = None;
+        let mut smooth = true;
+        let mut out = vec![0.0; out_block];
+        let mut t = 0.0;
+        while t < seconds {
+            if t >= next_in {
+                // The ramp starts again every 65 536 samples: f32 stays exact.
+                let block: Vec<f32> = (0..in_block).map(|_| { counter = counter % 65_536.0 + 1.0; counter }).collect();
+                bridge.push(&block);
+                next_in += in_block as f64 / in_rate;
+            }
+            if t >= next_out {
+                bridge.pull(&mut out);
+                for &sample in &out {
+                    if sample != 0.0 {
+                        // A ramp stays a ramp: each step about 1 (a nudge stretches it slightly).
+                        if let Some(p) = previous {
+                            let restart = p > 65_000.0 || sample < 600.0;
+                            if t > 1.0 && !restart && !(0.9..=1.1).contains(&(sample - p)) {
+                                smooth = false;
+                            }
+                        }
+                        previous = Some(sample);
+                    }
+                }
+                next_out += out_block as f64 / 48_000.0;
+            }
+            t += 0.0005;
+        }
+        (bridge, smooth)
+    }
+
     #[test]
-    fn the_queue_waits_to_fill_and_drops_excess() {
-        let mut bridge = Bridge::new(2, 1000); // 20 frames = 40 samples of target, 120 of max.
-        let mut out = [1.0; 10];
-        bridge.push(&[0.5; 30]);
+    fn steady_ten_millisecond_blocks_play_cleanly() {
+        let (bridge, smooth) = simulate(480, 48_000.0, 480, 20.0);
+        assert_eq!((bridge.underruns, bridge.overruns), (0, 0));
+        assert!(smooth);
+        assert!(bridge.stats().delay_ms < 40.0, "{:?}", bridge.stats());
+    }
+
+    #[test]
+    fn large_blocks_of_a_virtual_device_do_not_run_dry() {
+        // Wave Link and some drivers ask for 40–50 ms at once.
+        let (bridge, smooth) = simulate(480, 48_000.0, 2400, 20.0);
+        assert_eq!((bridge.underruns, bridge.overruns), (0, 0), "{:?}", bridge.stats());
+        assert!(smooth);
+        let (bridge, smooth) = simulate(1764, 48_000.0, 441, 20.0);
+        assert_eq!((bridge.underruns, bridge.overruns), (0, 0), "{:?}", bridge.stats());
+        assert!(smooth);
+    }
+
+    #[test]
+    fn clock_drift_is_corrected_gently() {
+        for in_rate in [48_050.0, 47_950.0] {
+            let (bridge, smooth) = simulate(480, in_rate, 480, 60.0);
+            assert_eq!((bridge.underruns, bridge.overruns), (0, 0), "{in_rate}: {:?}", bridge.stats());
+            assert!(bridge.nudges > 0, "{in_rate}: sin correcciones");
+            assert!(smooth, "{in_rate}: no es suave {:?}", bridge.stats());
+            assert!(bridge.stats().delay_ms < 45.0, "{in_rate}: {:?}", bridge.stats());
+        }
+    }
+
+    #[test]
+    fn every_usual_block_size_and_drift_plays_cleanly() {
+        for in_block in [441, 480, 960, 1024] {
+            for out_block in [480, 1024, 2400] {
+                for in_rate in [47_990.0, 48_000.0, 48_010.0] {
+                    let (bridge, smooth) = simulate(in_block, in_rate, out_block, 30.0);
+                    let case = format!("entrada {in_block}, salida {out_block}, reloj {in_rate}: {:?}", bridge.stats());
+                    assert_eq!((bridge.underruns, bridge.overruns), (0, 0), "{case}");
+                    assert!(smooth, "{case}");
+                    // A block of each side, half an input block of swing and a
+                    // little margin: never more than that.
+                    let most = (1.5 * in_block as f64 + out_block as f64) / 48.0 + 15.0;
+                    assert!(bridge.stats().delay_ms < most, "{case}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn it_waits_to_fill_and_drops_a_hiccup() {
+        let mut bridge = Bridge::new(2, 48_000);
+        let mut out = vec![1.0; 960];
         bridge.pull(&mut out);
-        assert_eq!(out, [0.0; 10], "aún llenándose");
-        bridge.push(&[0.5; 10]);
+        assert!(out.iter().all(|s| *s == 0.0), "aún llenándose");
+        for _ in 0..4 {
+            bridge.push(&[0.5; 960]);
+        }
         bridge.pull(&mut out);
-        assert_eq!(out, [0.5; 10]);
-        bridge.push(&[0.25; 200]);
-        assert_eq!(bridge.len(), 40, "vuelve al objetivo");
-        assert_eq!(bridge.overruns, 1);
-        let mut big = [1.0; 60];
-        bridge.pull(&mut big);
-        assert_eq!(big, [0.0; 60], "sin bastante: silencio");
-        assert_eq!(bridge.underruns, 1);
+        assert!(out.iter().all(|s| *s == 0.5));
+        // The computer stalled: a whole second arrives in a burst.
+        for _ in 0..100 {
+            bridge.push(&[0.25; 960]);
+        }
+        assert!(bridge.overruns >= 1);
+        // What is left is well under the second that arrived (≤ 125 ms).
+        assert!(bridge.len() <= 12_000, "{}", bridge.len());
     }
 
     #[test]
