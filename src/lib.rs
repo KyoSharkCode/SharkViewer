@@ -7,5 +7,6 @@ pub mod audio;
 pub mod capture;
 pub mod frame;
 pub mod i18n;
+pub mod record;
 pub mod settings;
 pub mod video;

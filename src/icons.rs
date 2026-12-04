@@ -18,6 +18,7 @@ fn path(name: &str) -> &'static str {
         "video" => "M4 5h16v14H4zM4 9h16M4 15h16M8 5v4M16 5v4M8 15v4M16 15v4",
         "audio" => "M9 18V5l12-2v13M9 18a3 3 0 1 1-6 0a3 3 0 1 1 6 0M21 16a3 3 0 1 1-6 0a3 3 0 1 1 6 0",
         "info" => "M21 12a9 9 0 1 1-18 0a9 9 0 1 1 18 0M12 11v6M12 7.5v.5",
+        "carpeta" => "M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z",
         "corazon" => "M12 20s-7-4.5-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.5-7 10-7 10z",
         // Own to SharkViewer, drawn in the same manner.
         "reducir" => "M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5",
@@ -318,7 +319,7 @@ mod tests {
 
     #[test]
     fn every_icon_has_a_drawing() {
-        for name in ["sonido", "silencio", "teclado", "cerrar", "ojo", "ojoCerrado", "ajustar", "restablecer", "video", "audio", "info", "corazon", "reducir", "controles"] {
+        for name in ["sonido", "silencio", "teclado", "cerrar", "ojo", "ojoCerrado", "ajustar", "restablecer", "video", "audio", "info", "carpeta", "corazon", "reducir", "controles"] {
             assert!(!parse(path(name)).is_empty(), "{name}");
         }
     }

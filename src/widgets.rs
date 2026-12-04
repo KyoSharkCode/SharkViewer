@@ -75,6 +75,30 @@ pub fn icon_button(ui: &mut Ui, icon: &str, text: &str, help: &str, active: bool
     hover_help(response.on_hover_cursor(CursorIcon::PointingHand), help)
 }
 
+/// The button to record: a red dot in a ring, or a red square to stop.
+pub fn record_button(ui: &mut Ui, recording: bool, help: &str) -> Response {
+    let (rect, response) = ui.allocate_exact_size(vec2(34.0, 30.0), Sense::click());
+    if ui.is_rect_visible(rect) {
+        let fill = if response.is_pointer_button_down_on() {
+            theme::BORDE
+        } else if recording || response.hovered() {
+            theme::PANEL_ELEVADO
+        } else {
+            Color32::TRANSPARENT
+        };
+        let border = if recording { theme::ERROR } else { theme::BORDE };
+        ui.painter().rect(rect, theme::RADIO, fill, Stroke::new(1.0, border), StrokeKind::Inside);
+        let center = rect.center();
+        if recording {
+            ui.painter().rect_filled(Rect::from_center_size(center, vec2(10.0, 10.0)), 2.0, theme::ERROR);
+        } else {
+            ui.painter().circle_stroke(center, 7.0, Stroke::new(1.7, theme::TEXTO));
+            ui.painter().circle_filled(center, 4.0, theme::ERROR);
+        }
+    }
+    hover_help(response.on_hover_cursor(CursorIcon::PointingHand), help)
+}
+
 /// The small label in capitals over a control, with SharkCut's spacing.
 pub fn caption(ui: &mut Ui, text: &str) {
     let mut job = egui::text::LayoutJob::default();

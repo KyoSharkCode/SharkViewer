@@ -77,6 +77,44 @@ mod imp {
 
 pub use imp::{single_instance, Instance};
 
+/// Opens `folder` in the file explorer.
+pub fn open_folder(folder: &std::path::Path) {
+    let _ = std::fs::create_dir_all(folder);
+    let program = if cfg!(windows) { "explorer" } else { "xdg-open" };
+    let _ = std::process::Command::new(program).arg(folder).spawn();
+}
+
+/// Asks for a folder with Windows' own dialog, starting at `start`.
+#[cfg(windows)]
+pub fn pick_folder(title: &str, start: &std::path::Path) -> Option<std::path::PathBuf> {
+    use windows::core::HSTRING;
+    use windows::Win32::System::Com::{CoCreateInstance, CoTaskMemFree, CLSCTX_INPROC_SERVER};
+    use windows::Win32::UI::Shell::{FileOpenDialog, IFileOpenDialog, IShellItem, SHCreateItemFromParsingName, FOS_FORCEFILESYSTEM, FOS_PICKFOLDERS, SIGDN_FILESYSPATH};
+    // SAFETY: plain COM calls on the window's thread (COM is set up there by
+    // the window system); the path string is freed here.
+    unsafe {
+        let dialog: IFileOpenDialog = CoCreateInstance(&FileOpenDialog, None, CLSCTX_INPROC_SERVER).ok()?;
+        let options = dialog.GetOptions().ok()?;
+        dialog.SetOptions(options | FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM).ok()?;
+        let _ = dialog.SetTitle(&HSTRING::from(title));
+        let _ = std::fs::create_dir_all(start);
+        if let Ok(folder) = SHCreateItemFromParsingName::<_, _, IShellItem>(&HSTRING::from(start.as_os_str()), None) {
+            let _ = dialog.SetFolder(&folder);
+        }
+        dialog.Show(None).ok()?;
+        let item = dialog.GetResult().ok()?;
+        let path = item.GetDisplayName(SIGDN_FILESYSPATH).ok()?;
+        let text = path.to_string().ok();
+        CoTaskMemFree(Some(path.0 as *const _));
+        text.map(std::path::PathBuf::from)
+    }
+}
+
+#[cfg(not(windows))]
+pub fn pick_folder(_title: &str, _start: &std::path::Path) -> Option<std::path::PathBuf> {
+    None
+}
+
 /// Whether another copy asked to come to the front since the last call.
 pub fn take(flag: &AtomicBool) -> bool {
     flag.swap(false, Ordering::Relaxed)

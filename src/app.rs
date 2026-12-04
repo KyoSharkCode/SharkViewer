@@ -1,17 +1,19 @@
 //! The window: the picture fills it, and the interface (the bar on top and
 //! the settings panel) floats over it until it is hidden with H.
 
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::Arc;
+use std::sync::{mpsc, Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use eframe::egui::{self, pos2, vec2, Align, Align2, Color32, CursorIcon, Key, Layout, Rect, RichText, Stroke, StrokeKind, Ui, ViewportCommand};
 use eframe::egui_wgpu::{self, wgpu};
 use sharkviewer::audio::{self, Controls, Session};
 use sharkviewer::capture::{self, Capture, DeviceInfo, State};
-use sharkviewer::frame::FrameSlot;
+use sharkviewer::frame::{Colorimetry, FrameSlot};
 use sharkviewer::i18n::{self, tr, trf};
-use sharkviewer::settings::{AudioInput, AudioOutput, LanguageChoice, Settings, WindowPlace};
+use sharkviewer::record::{self, Plan, Recorder, Tap, VideoFormat};
+use sharkviewer::settings::{AudioInput, AudioOutput, LanguageChoice, Quality, Settings, WindowPlace};
 use sharkviewer::video::{self, Subtype, VideoMode};
 
 use crate::render::{VideoCallback, VideoGpu};
@@ -49,6 +51,12 @@ pub struct ViewerApp {
     audio_retry_at: Option<Instant>,
     audio_inputs: Vec<String>,
     audio_outputs: Vec<String>,
+    /// While recording, where the sound input sends a copy.
+    audio_tap: Arc<Mutex<Option<Tap>>>,
+
+    recorder: Option<Recorder>,
+    /// A recording being finished on another thread, and its result.
+    saving: Option<mpsc::Receiver<Result<PathBuf, String>>>,
 
     /// The bar and the panel are shown.
     interface: bool,
@@ -108,6 +116,9 @@ impl ViewerApp {
             audio_retry_at: None,
             audio_inputs: Vec::new(),
             audio_outputs: Vec::new(),
+            audio_tap: Arc::new(Mutex::new(None)),
+            recorder: None,
+            saving: None,
             panel_open: false,
             shortcuts_open: false,
             toast: None,
@@ -194,7 +205,7 @@ impl ViewerApp {
             }
             return;
         };
-        match Session::start(&input, &self.settings.audio_output, self.controls.clone()) {
+        match Session::start(&input, &self.settings.audio_output, self.controls.clone(), self.audio_tap.clone()) {
             Ok(session) => self.audio = Some(session),
             Err(error) => {
                 self.audio_error = Some(error);
@@ -254,6 +265,7 @@ impl ViewerApp {
         if device.id == self.settings.device_id && device.name == self.settings.device_name {
             return;
         }
+        self.stop_recording(false);
         self.settings.device_id = device.id;
         self.settings.device_name = device.name;
         // Another device: its best mode, and its own sound.
@@ -268,11 +280,91 @@ impl ViewerApp {
         if mode == self.settings.mode {
             return;
         }
+        self.stop_recording(false);
         self.settings.mode = mode;
         self.start_capture();
     }
 
+    // --- Recording ---------------------------------------------------------------
+
+    fn record_folder(&self) -> PathBuf {
+        self.settings.record_folder.clone().unwrap_or_else(record::default_folder)
+    }
+
+    fn toggle_recording(&mut self) {
+        if self.recorder.is_some() {
+            self.stop_recording(false);
+        } else {
+            self.start_recording();
+        }
+    }
+
+    fn start_recording(&mut self) {
+        if self.recorder.is_some() || self.saving.is_some() {
+            return;
+        }
+        let picture = self.slot.picture_size().filter(|_| self.live());
+        let mode = self.capture.as_ref().and_then(|capture| capture.status().current);
+        let (Some((width, height)), Some(mode)) = (picture, mode) else {
+            self.show_toast(tr("No hay imagen que grabar: espera a que llegue la señal.", "Nothing to record: wait for the signal."));
+            return;
+        };
+        let colorimetry = self.slot.colorimetry().unwrap_or(Colorimetry::guess(height));
+        let video = VideoFormat { width, height, fps_num: mode.fps_num, fps_den: mode.fps_den.max(1), colorimetry };
+        let plan = Plan {
+            path: record::new_path(&self.record_folder()),
+            video,
+            audio: self.audio.is_some(),
+            bitrate: self.settings.quality.bitrate(width, height, video.fps()),
+        };
+        match Recorder::start(plan) {
+            Ok(recorder) => {
+                self.slot.set_tap(Some(recorder.tap()));
+                *self.audio_tap.lock().unwrap() = Some(recorder.tap());
+                self.show_toast(&trf("Grabando con {}", "Recording with {}", &[&encoder_label(&recorder.encoder)]));
+                self.recorder = Some(recorder);
+            }
+            Err(error) => self.show_toast(&trf("No se pudo grabar: {}", "Could not record: {}", &[&error])),
+        }
+    }
+
+    /// Ends the recording. The file is finished on another thread, unless
+    /// `wait` (SharkViewer is closing).
+    fn stop_recording(&mut self, wait: bool) {
+        let Some(recorder) = self.recorder.take() else { return };
+        self.slot.set_tap(None);
+        *self.audio_tap.lock().unwrap() = None;
+        if wait {
+            let _ = recorder.stop();
+            return;
+        }
+        let (sender, receiver) = mpsc::channel();
+        std::thread::spawn(move || {
+            let _ = sender.send(recorder.stop());
+        });
+        self.saving = Some(receiver);
+    }
+
+    fn watch_recording(&mut self) {
+        if self.recorder.as_ref().is_some_and(|recorder| recorder.failure().is_some()) {
+            self.stop_recording(false);
+        }
+        let Some(receiver) = &self.saving else { return };
+        let Ok(result) = receiver.try_recv() else { return };
+        self.saving = None;
+        match result {
+            Ok(path) => {
+                let name = path.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default();
+                self.show_toast(&trf("Grabación guardada: {}", "Recording saved: {}", &[&name]));
+            }
+            Err(error) => self.show_toast(&trf("La grabación falló: {}", "The recording failed: {}", &[&error])),
+        }
+    }
+
     fn keyboard(&mut self, ctx: &egui::Context) {
+        if ctx.input(|input| input.key_pressed(Key::R)) {
+            self.toggle_recording();
+        }
         let (toggle, fullscreen, leave, mute, up, down, help) = ctx.input(|input| {
             (
                 input.key_pressed(Key::H),
@@ -462,6 +554,15 @@ impl ViewerApp {
         ui.add_space(6.0);
         let (chip, color) = self.state_chip();
         widgets::chip(&mut ui, chip, color);
+        if let Some(recorder) = &self.recorder {
+            let seconds = recorder.elapsed().as_secs();
+            let time = if seconds >= 3600 {
+                format!("{}:{:02}:{:02}", seconds / 3600, seconds / 60 % 60, seconds % 60)
+            } else {
+                format!("{:02}:{:02}", seconds / 60, seconds % 60)
+            };
+            widgets::chip(&mut ui, &format!("● REC {time}"), theme::ERROR);
+        }
         if let Some(mode) = self.mode_text() {
             ui.label(RichText::new(mode).font(theme::body(theme::TAM_TEXTO)).color(theme::TEXTO_SECUNDARIO));
         }
@@ -494,6 +595,11 @@ impl ViewerApp {
             };
             if widgets::icon_button(ui, icon, "", help, false).clicked() {
                 self.toggle_fullscreen(ui.ctx());
+            }
+            let recording = self.recorder.is_some();
+            let help = if recording { tr("Detener la grabación (R)", "Stop recording (R)") } else { tr("Grabar (R)", "Record (R)") };
+            if widgets::record_button(ui, recording, help).clicked() {
+                self.toggle_recording();
             }
             let (icon, help) = if self.settings.muted {
                 ("silencio", tr("Activar el sonido (M)", "Unmute (M)"))
@@ -648,6 +754,8 @@ impl ViewerApp {
             ui.label(RichText::new(text).font(theme::body(theme::TAM_TEXTO_PEQUENO)).color(theme::TEXTO_DESACTIVADO));
         }
 
+        self.recording_settings(ui);
+
         ui.add_space(4.0);
         ui.label(RichText::new(tr("Pantalla", "Display")).font(theme::bold(theme::TAM_TEXTO)).color(theme::TEXTO));
         widgets::switch(ui, tr("Sincronización vertical", "Vertical sync"), &mut self.settings.vsync);
@@ -670,6 +778,62 @@ impl ViewerApp {
         }
     }
 
+    fn recording_settings(&mut self, ui: &mut Ui) {
+        ui.add_space(4.0);
+        ui.label(RichText::new(tr("Grabación", "Recording")).font(theme::bold(theme::TAM_TEXTO)).color(theme::TEXTO));
+        let folder = self.record_folder();
+        ui.vertical(|ui| {
+            ui.spacing_mut().item_spacing.y = 4.0;
+            widgets::caption(ui, tr("Carpeta", "Folder"));
+            ui.label(RichText::new(folder.display().to_string()).font(theme::body(theme::TAM_TEXTO_PEQUENO)).color(theme::TEXTO_SECUNDARIO));
+        });
+        ui.horizontal(|ui| {
+            if widgets::icon_button(ui, "carpeta", tr("Abrir", "Open"), tr("Abrir la carpeta de las grabaciones", "Open the recordings folder"), false).clicked() {
+                shell::open_folder(&folder);
+            }
+            if cfg!(windows) && widgets::button(ui, tr("Cambiar…", "Change…"), false, true).clicked() {
+                if let Some(chosen) = shell::pick_folder(tr("Carpeta de las grabaciones", "Recordings folder"), &folder) {
+                    self.settings.record_folder = (chosen != record::default_folder()).then_some(chosen);
+                }
+            }
+        });
+
+        // Quality, with what it means for the current picture.
+        let current = self.capture.as_ref().and_then(|capture| capture.status().current);
+        let (width, height, fps) = current.map_or((1920, 1080, 60.0), |mode| (mode.width, mode.height, mode.fps()));
+        let qualities = [Quality::High, Quality::Medium, Quality::Light];
+        let options: Vec<String> = qualities
+            .iter()
+            .map(|quality| {
+                let name = match quality {
+                    Quality::High => tr("Alta", "High"),
+                    Quality::Medium => tr("Media", "Medium"),
+                    Quality::Light => tr("Ligera", "Light"),
+                };
+                let megabits = (quality.bitrate(width, height, fps) as f64 / 1_000_000.0).round();
+                let gigabytes = megabits / 8.0 * 3600.0 / 1000.0;
+                trf("{} · {} Mbit/s (≈ {} GB por hora)", "{} · {} Mbit/s (≈ {} GB per hour)", &[name, &format!("{megabits:.0}"), &video::fps_label((gigabytes * 10.0).round() / 10.0)])
+            })
+            .collect();
+        let selected = qualities.iter().position(|quality| *quality == self.settings.quality);
+        if let Some(index) = widgets::selector(ui, "calidad", tr("Calidad", "Quality"), &options, selected) {
+            self.settings.quality = qualities[index];
+        }
+        let note = match &self.recorder {
+            Some(recorder) => trf(
+                "Grabando con {} · fotogramas perdidos: {}",
+                "Recording with {} · dropped frames: {}",
+                &[&encoder_label(&recorder.encoder), &recorder.dropped().to_string()],
+            ),
+            None => tr(
+                "Se graba en MKV (H.264 y AAC), con la tarjeta gráfica si puede. Si el equipo se apaga a mitad, lo grabado hasta entonces se conserva.",
+                "Recorded as MKV (H.264 and AAC), on the graphics card when possible. If the computer stops midway, what was recorded until then is kept.",
+            )
+            .to_string(),
+        };
+        ui.label(RichText::new(note).font(theme::body(theme::TAM_TEXTO_PEQUENO)).color(theme::TEXTO_SECUNDARIO));
+    }
+
     fn shortcuts(&mut self, ctx: &egui::Context) {
         if !self.shortcuts_open {
             return;
@@ -678,6 +842,7 @@ impl ViewerApp {
             ("H", tr("Mostrar u ocultar la interfaz", "Show or hide the interface")),
             ("F11", tr("Pantalla completa (también doble clic o Alt+Intro)", "Fullscreen (also double click or Alt+Enter)")),
             ("Esc", tr("Salir de pantalla completa", "Leave fullscreen")),
+            ("R", tr("Grabar o detener la grabación", "Start or stop recording")),
             ("M", tr("Silenciar o activar el sonido", "Mute or unmute")),
             ("↑ ↓", tr("Subir o bajar el volumen", "Volume up or down")),
             ("F1", tr("Esta lista", "This list")),
@@ -730,6 +895,7 @@ impl eframe::App for ViewerApp {
         self.apply_vsync(frame);
         self.keyboard(ctx);
         self.watch_audio();
+        self.watch_recording();
         self.track_window(ctx);
         self.save_when_quiet();
 
@@ -760,6 +926,8 @@ impl eframe::App for ViewerApp {
     }
 
     fn on_exit(&mut self) {
+        // A recording in progress is finished properly before closing.
+        self.stop_recording(true);
         self.settings.save();
     }
 
@@ -768,3 +936,13 @@ impl eframe::App for ViewerApp {
     }
 }
 
+/// The encoder as people know it.
+fn encoder_label(name: &str) -> String {
+    match name {
+        "h264_nvenc" => "NVIDIA NVENC".into(),
+        "h264_amf" => "AMD AMF".into(),
+        "h264_qsv" => "Intel Quick Sync".into(),
+        "libx264" => tr("x264 (procesador)", "x264 (processor)").into(),
+        other => other.into(),
+    }
+}

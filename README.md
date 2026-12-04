@@ -26,6 +26,13 @@ Gratuita y de código abierto, escrita en Rust (sin navegador embebido: se compi
   que permiten los dos dispositivos. Si sus relojes se separan, corrige la diferencia
   cambiando la velocidad una fracción inaudible, en vez de cortar el sonido, así que el
   audio no se atrasa respecto a la imagen ni suena entrecortado.
+- **Graba.** Con **R** (o el botón rojo) guarda lo que ves y oyes en MKV (H.264 y AAC),
+  con el codificador de la tarjeta gráfica si lo hay (NVIDIA NVENC, AMD AMF o Intel Quick
+  Sync; si no, x264 en el procesador). La pantalla nunca espera a la grabación. Si el
+  equipo se apaga a mitad, lo grabado hasta entonces se conserva. Las grabaciones van a
+  `Videos\SharkViewer` (se cambia en los ajustes).
+- **Sin monitoreo, si quieres.** La salida de audio «Sin monitoreo» graba el sonido sin
+  reproducirlo, para quien ya oye la consola por otro camino (por ejemplo, Wave Link).
 - **Una interfaz que no estorba.** Con **H** se oculta del todo; el puntero también
   desaparece cuando no lo mueves.
 - **En español y en inglés.** Por defecto, el idioma de Windows; se cambia en los ajustes.
@@ -37,6 +44,7 @@ Gratuita y de código abierto, escrita en Rust (sin navegador embebido: se compi
 | **H** | Mostrar u ocultar la interfaz |
 | **F11**, **Alt+Intro** o doble clic | Pantalla completa |
 | **Esc** | Salir de pantalla completa |
+| **R** | Grabar o detener la grabación |
 | **M** | Silenciar o activar el sonido |
 | **↑ ↓** | Subir o bajar el volumen |
 | **F1** | Lista de atajos |
@@ -77,9 +85,20 @@ SharkViewer es gratis. Si te sirve, puedes apoyar su desarrollo en
 ## Privacidad
 
 No recoge datos ni se conecta a internet: no hay cuentas, publicidad ni telemetría. La imagen
-y el sonido de tu capturadora solo van a tu pantalla y a tus altavoces.
+y el sonido de tu capturadora solo van a tu pantalla, a tus altavoces y, si grabas, a la
+carpeta que elijas.
 
 ## Desarrollo
+
+Hace falta FFmpeg para grabar:
+
+- **Windows:** la misma compilación que SharkCut, la «full shared» 9.0.2 de Gyan Doshi
+  (<https://github.com/GyanD/codexffmpeg/releases/tag/9.0.2>). Descomprímela, apunta
+  `FFMPEG_DIR` a su carpeta (la que tiene `bin`, `include` y `lib`), añade su `bin` al
+  `PATH` y define `LIBCLANG_PATH` (el `bin` de LLVM) y `BINDGEN_EXTRA_CLANG_ARGS=-D__SCE__`,
+  como hace la integración continua.
+- **Linux:** `libavcodec-dev`, `libavformat-dev`, `libavutil-dev`, `libclang-dev` y
+  `libasound2-dev`.
 
 ```bash
 cargo test
@@ -93,6 +112,8 @@ cargo run
   prueba sin ventana; la ventana (egui sobre wgpu) está en `app.rs`, `widgets.rs`, `icons.rs`
   y `theme.rs`, y el dibujado del video en `render.rs`.
 - La captura usa Media Foundation (`capture/mf.rs`) y el sonido, WASAPI a través de `cpal`.
+- La grabación (`record/`) va en un hilo propio; `record/encoder.rs` es lo único que habla
+  con FFmpeg. Los ajustes de los codificadores son los de las exportaciones de SharkCut.
 - Cada texto se escribe donde se usa, en los dos idiomas: `tr("Abrir", "Open")` (`i18n.rs`).
 - La interfaz copia la de SharkCut: los colores de su `Theme.qml` y sus componentes
   (`Boton`, `BotonIcono`, `Selector`, `Deslizador`, `Chip`); los iconos son los trazos de su
@@ -111,4 +132,5 @@ cargo run
 
 SharkViewer es software libre bajo la licencia GPL 3.0 (ver [LICENSE](LICENSE)). El nombre
 «SharkViewer», el logotipo y el icono **no** están cubiertos por la GPL: ver
-[MARCA.md](MARCA.md).
+[MARCA.md](MARCA.md). Los componentes de otros autores, como FFmpeg, y dónde está su código
+fuente, en [licenses/LEEME.md](licenses/LEEME.md).

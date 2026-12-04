@@ -11,6 +11,7 @@ use cpal::{SampleFormat, SizedSample, StreamConfig};
 
 use self::bridge::{gain, map_channels, Bridge, Resampler, Stats};
 use crate::i18n::trf;
+use crate::record::Tap;
 use crate::settings::AudioOutput;
 
 /// Volume and mute, shared with the output thread.
@@ -97,7 +98,9 @@ fn find(devices: impl Iterator<Item = cpal::Device>, name: &str) -> Option<cpal:
 
 impl Session {
     /// Plays input `input` on `output`.
-    pub fn start(input: &str, output: &AudioOutput, controls: Arc<Controls>) -> Result<Session, String> {
+    /// While recording, `tap` gets a copy of the sound as the device gives it
+    /// (before the volume: muting what you hear does not mute the recording).
+    pub fn start(input: &str, output: &AudioOutput, controls: Arc<Controls>, tap: Arc<Mutex<Option<Tap>>>) -> Result<Session, String> {
         let host = cpal::default_host();
         let error = |what: &str, error: &dyn std::fmt::Display| trf("{}: {}", "{}: {}", &[what, &error.to_string()]);
 
@@ -139,6 +142,9 @@ impl Session {
         let push_bridge = bridge.clone();
         let monitoring = output_device.is_some();
         let on_input = move |samples: &[f32]| {
+            if let Some(tap) = &*tap.lock().unwrap() {
+                tap.audio(samples, in_channels, in_rate);
+            }
             if !monitoring {
                 return;
             }

@@ -28,9 +28,9 @@ Para pedir permiso, abre un *issue* en <https://github.com/KyoSharkCode/SharkVie
 
 ## Componentes de otros autores
 
-Las bibliotecas que usa SharkViewer (egui, eframe, wgpu, winit, cpal, windows y el resto de
-dependencias de `Cargo.lock`) tienen sus propios nombres, marcas y licencias. Esta política
-no cambia nada sobre ellas.
+Las bibliotecas que usa SharkViewer (FFmpeg, egui, eframe, wgpu, winit, cpal, windows y el
+resto de dependencias de `Cargo.lock`) tienen sus propios nombres, marcas y licencias (ver
+`licenses/LEEME.md`). Esta política no cambia nada sobre ellas.
 
 ---
 

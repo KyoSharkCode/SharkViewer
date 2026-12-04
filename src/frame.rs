@@ -8,6 +8,8 @@ use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
+use crate::record::Tap;
+
 /// How the bytes of a [`Frame`] are laid out (always tightly, row after row).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Layout {
@@ -67,6 +69,10 @@ pub struct FrameSlot {
     fps_hundredths: AtomicU32,
     /// Size of the last picture: `width << 32 | height`.
     size: AtomicU64,
+    /// Colorimetry of the last picture.
+    colorimetry: Mutex<Option<Colorimetry>>,
+    /// While recording, where a copy of each picture goes.
+    tap: Mutex<Option<Tap>>,
 }
 
 #[derive(Default)]
@@ -95,6 +101,10 @@ impl FrameSlot {
     /// Leaves a new picture, replacing one not shown yet.
     pub fn publish(&self, frame: Frame) {
         self.size.store((frame.width as u64) << 32 | frame.height as u64, Ordering::Relaxed);
+        *self.colorimetry.lock().unwrap() = Some(frame.colorimetry);
+        if let Some(tap) = &*self.tap.lock().unwrap() {
+            tap.video(&frame);
+        }
         let replaced = self.latest.lock().unwrap().replace(frame);
         if let Some(old) = replaced {
             self.recycle(old.data);
@@ -131,6 +141,16 @@ impl FrameSlot {
         (size != 0).then_some(((size >> 32) as u32, size as u32))
     }
 
+    /// Colorimetry of the last picture that arrived.
+    pub fn colorimetry(&self) -> Option<Colorimetry> {
+        *self.colorimetry.lock().unwrap()
+    }
+
+    /// Sends a copy of every picture to `tap` (a recording), or stops.
+    pub fn set_tap(&self, tap: Option<Tap>) {
+        *self.tap.lock().unwrap() = tap;
+    }
+
     /// Pictures per second arriving lately; zero when they stopped.
     pub fn fps(&self) -> f64 {
         if self.since_last().is_none_or(|since| since > Duration::from_secs(1)) {
@@ -152,6 +172,7 @@ impl FrameSlot {
         *self.meter.lock().unwrap() = Meter::default();
         self.fps_hundredths.store(0, Ordering::Relaxed);
         self.size.store(0, Ordering::Relaxed);
+        *self.colorimetry.lock().unwrap() = None;
     }
 }
 

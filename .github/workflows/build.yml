@@ -8,8 +8,21 @@ on:
   pull_request:
   workflow_dispatch:
 
+env:
+  # FFmpeg para grabar: la misma compilación que SharkCut («full shared» de Gyan Doshi),
+  # con versión y SHA-256 fijados. Al cambiarla, cambiar a la vez el código fuente que se
+  # publica (FFMPEG_SOURCE_* y X264_COMMIT) y la tabla de licenses/LEEME.md.
+  FFMPEG_VERSION: "9.0.2"
+  FFMPEG_SHA256: "4d2060a8b34a940aa47d785142055bb92a63053781e55f2ace4546edd519a8f5"
+  # Código fuente que se publica con cada versión (la GPL lo exige: la compilación de
+  # FFmpeg incluye x264).
+  FFMPEG_SOURCE_VERSION: "9.0.2"
+  FFMPEG_SOURCE_SHA256: "8c3850283eb25fa026482078a04051e0be17347b09ef81a0849bec15a96e002e"
+  X264_COMMIT: "0480cb05fa188d37ae87e8f4fd8f1aea3711f7ee"
+
 jobs:
-  # Las pruebas del núcleo (formatos, imágenes, audio, ajustes) no necesitan Windows.
+  # Las pruebas del núcleo (formatos, imágenes, audio, ajustes y una grabación real con
+  # el FFmpeg del sistema) no necesitan Windows.
   linux:
     name: Linux (pruebas)
     runs-on: ubuntu-24.04
@@ -18,7 +31,10 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       - name: Dependencias del sistema
-        run: sudo apt-get update && sudo apt-get install -y libasound2-dev
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libasound2-dev libclang-dev ffmpeg \
+            libavcodec-dev libavformat-dev libavutil-dev
       - name: Tests
         run: cargo test
 
@@ -32,18 +48,58 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
 
+      # FFmpeg precompilado (~60 MB): se guarda en caché entre ejecuciones.
+      - name: Caché de FFmpeg
+        uses: actions/cache@v4
+        with:
+          path: .deps
+          key: ffmpeg-${{ env.FFMPEG_VERSION }}-${{ env.FFMPEG_SHA256 }}
+
+      - name: FFmpeg
+        shell: pwsh
+        run: |
+          $name = "ffmpeg-$env:FFMPEG_VERSION-full_build-shared"
+          $dir = ".deps\$name"
+          if (-not (Test-Path "$dir\include\libavcodec\avcodec.h")) {
+            New-Item -ItemType Directory -Force .deps | Out-Null
+            $archive = ".deps\$name.7z"
+            Invoke-WebRequest "https://github.com/GyanD/codexffmpeg/releases/download/$env:FFMPEG_VERSION/$name.7z" -OutFile $archive
+            $hash = (Get-FileHash $archive -Algorithm SHA256).Hash.ToLower()
+            if ($hash -ne $env:FFMPEG_SHA256) { throw "El SHA-256 de FFmpeg no coincide ($hash)" }
+            7z x -y "-o.deps" $archive | Out-Null
+            if ($LASTEXITCODE -ne 0) { throw "No se pudo descomprimir FFmpeg" }
+            Remove-Item $archive
+          }
+          $full = (Resolve-Path $dir).Path
+          # ffmpeg-sys-next lee FFMPEG_DIR; las DLL (y ffprobe, para las pruebas) van al PATH.
+          "FFMPEG_DIR=$full" >> $env:GITHUB_ENV
+          "$full\bin" >> $env:GITHUB_PATH
+          # bindgen usa el clang de LLVM. __SCE__ evita que las cabeceras de clang carguen
+          # intrínsecas que bindgen no sabe traducir (AMX), que entran por windows.h.
+          "LIBCLANG_PATH=C:\Program Files\LLVM\bin" >> $env:GITHUB_ENV
+          "BINDGEN_EXTRA_CLANG_ARGS=-D__SCE__" >> $env:GITHUB_ENV
+
       - name: Tests
         run: cargo test --release
 
       - name: Compilar
         run: cargo build --release
 
-      # La carpeta que se reparte: el ejecutable y sus textos legales.
+      # La carpeta que se reparte: el ejecutable, las DLL de FFmpeg que usa y los textos
+      # legales (licenses/ con la licencia de FFmpeg).
       - name: Empaquetar
         shell: pwsh
         run: |
-          New-Item -ItemType Directory -Force dist\SharkViewer | Out-Null
+          New-Item -ItemType Directory -Force dist\SharkViewer\licenses | Out-Null
           Copy-Item target\release\SharkViewer.exe, LICENSE, MARCA.md dist\SharkViewer\
+          foreach ($lib in "avcodec", "avformat", "avutil", "swresample") {
+            $dll = Get-ChildItem "$env:FFMPEG_DIR\bin\$lib-*.dll"
+            if (-not $dll) { throw "Falta $lib-*.dll" }
+            Copy-Item $dll dist\SharkViewer\
+          }
+          Copy-Item licenses\* dist\SharkViewer\licenses\
+          Copy-Item LICENSE dist\SharkViewer\licenses\GPL-3.0.txt
+          Copy-Item "$env:FFMPEG_DIR\LICENSE" dist\SharkViewer\licenses\FFmpeg.txt
 
       - name: Subir ejecutable
         uses: actions/upload-artifact@v4
@@ -84,6 +140,23 @@ jobs:
           path: dist/SharkViewer-*-Setup.exe
           if-no-files-found: error
 
+      # Solo con una etiqueta v*: el código fuente de FFmpeg y de x264 que exige la GPL
+      # (licenses/LEEME.md). FFmpeg, comprobado con su SHA-256; x264, por su commit.
+      - name: Código fuente de FFmpeg
+        if: github.ref_type == 'tag'
+        shell: pwsh
+        run: |
+          $ffmpeg = "dist\ffmpeg-$env:FFMPEG_SOURCE_VERSION.tar.xz"
+          Invoke-WebRequest "https://ffmpeg.org/releases/ffmpeg-$env:FFMPEG_SOURCE_VERSION.tar.xz" -OutFile $ffmpeg
+          $hash = (Get-FileHash $ffmpeg -Algorithm SHA256).Hash.ToLower()
+          if ($hash -ne $env:FFMPEG_SOURCE_SHA256) { throw "El SHA-256 de $ffmpeg no coincide ($hash)" }
+          $corto = $env:X264_COMMIT.Substring(0, 8)
+          git init -q x264
+          git -C x264 fetch -q --depth 1 https://code.videolan.org/videolan/x264.git $env:X264_COMMIT
+          if ($LASTEXITCODE -ne 0) { throw "No se pudo descargar x264" }
+          git -C x264 archive --format=tar.gz --prefix="x264-$corto/" -o "..\dist\x264-$corto.tar.gz" FETCH_HEAD
+          if ($LASTEXITCODE -ne 0) { throw "No se pudo empaquetar x264" }
+
       # Solo con una etiqueta v*: la versión en GitHub Releases, con sus novedades
       # (docs/novedades/<versión>.md). SharkTools busca ahí las versiones nuevas.
       - name: Publicar la versión
@@ -95,3 +168,5 @@ jobs:
           files: |
             dist/SharkViewer-${{ steps.version.outputs.version }}-Setup.exe
             dist/SharkViewer-${{ steps.version.outputs.version }}-Windows.zip
+            dist/ffmpeg-*.tar.xz
+            dist/x264-*.tar.gz
