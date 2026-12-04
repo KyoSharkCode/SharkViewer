@@ -11,7 +11,7 @@ use sharkviewer::audio::{self, Controls, Session};
 use sharkviewer::capture::{self, Capture, DeviceInfo, State};
 use sharkviewer::frame::FrameSlot;
 use sharkviewer::i18n::{self, tr, trf};
-use sharkviewer::settings::{AudioInput, LanguageChoice, Settings, WindowPlace};
+use sharkviewer::settings::{AudioInput, AudioOutput, LanguageChoice, Settings, WindowPlace};
 use sharkviewer::video::{self, Subtype, VideoMode};
 
 use crate::render::{VideoCallback, VideoGpu};
@@ -194,7 +194,7 @@ impl ViewerApp {
             }
             return;
         };
-        match Session::start(&input, self.settings.audio_output.as_deref(), self.controls.clone()) {
+        match Session::start(&input, &self.settings.audio_output, self.controls.clone()) {
             Ok(session) => self.audio = Some(session),
             Err(error) => {
                 self.audio_error = Some(error);
@@ -602,14 +602,22 @@ impl ViewerApp {
             }
         }
 
-        let mut options = vec![tr("La de Windows", "Windows’ default").to_string()];
+        let mut options = vec![
+            tr("La de Windows", "Windows’ default").to_string(),
+            tr("Sin monitoreo (no se oye aquí)", "No monitoring (not heard here)").to_string(),
+        ];
         options.extend(self.audio_outputs.iter().cloned());
         let selected = match &self.settings.audio_output {
-            None => Some(0),
-            Some(name) => self.audio_outputs.iter().position(|n| n == name).map(|i| i + 1),
+            AudioOutput::Default => Some(0),
+            AudioOutput::Silent => Some(1),
+            AudioOutput::Named(name) => self.audio_outputs.iter().position(|n| n == name).map(|i| i + 2),
         };
         if let Some(index) = widgets::selector(ui, "salida", tr("Salida de audio", "Audio output"), &options, selected) {
-            let choice = if index == 0 { None } else { Some(self.audio_outputs[index - 1].clone()) };
+            let choice = match index {
+                0 => AudioOutput::Default,
+                1 => AudioOutput::Silent,
+                i => AudioOutput::Named(self.audio_outputs[i - 2].clone()),
+            };
             if choice != self.settings.audio_output {
                 self.settings.audio_output = choice;
                 self.start_audio();
@@ -629,11 +637,14 @@ impl ViewerApp {
             // What the sound is doing, to tell what is wrong if it sounds wrong.
             let format = |(rate, channels): (u32, u16)| format!("{} kHz · {channels} can.", video::fps_label(rate as f64 / 1000.0));
             let stats = session.stats();
-            let text = trf(
-                "{} → {} · retraso {} ms · cortes {}",
-                "{} → {} · delay {} ms · dropouts {}",
-                &[&format(session.input_format), &format(session.output_format), &format!("{:.0}", stats.delay_ms), &(stats.underruns + stats.overruns).to_string()],
-            );
+            let text = match session.output_format {
+                Some(output) => trf(
+                    "{} → {} · retraso {} ms · cortes {}",
+                    "{} → {} · delay {} ms · dropouts {}",
+                    &[&format(session.input_format), &format(output), &format!("{:.0}", stats.delay_ms), &(stats.underruns + stats.overruns).to_string()],
+                ),
+                None => trf("{} · sin monitoreo", "{} · not monitored", &[&format(session.input_format)]),
+            };
             ui.label(RichText::new(text).font(theme::body(theme::TAM_TEXTO_PEQUENO)).color(theme::TEXTO_DESACTIVADO));
         }
 

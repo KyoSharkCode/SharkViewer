@@ -48,6 +48,52 @@ pub enum AudioInput {
     Named(String),
 }
 
+/// Where the sound is heard.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub enum AudioOutput {
+    /// The output Windows uses.
+    #[default]
+    Default,
+    /// Nowhere: the sound is only recorded (for whoever already hears the
+    /// console some other way, or does not want to).
+    Silent,
+    Named(String),
+}
+
+/// How much detail a recording keeps (and how large the file grows).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Quality {
+    #[default]
+    High,
+    Medium,
+    Light,
+}
+
+impl Quality {
+    fn code(self) -> &'static str {
+        match self {
+            Quality::High => "alta",
+            Quality::Medium => "media",
+            Quality::Light => "ligera",
+        }
+    }
+
+    /// Bits per pixel and frame: about 20 Mbit/s for 1080p60 in high quality.
+    fn bits_per_pixel(self) -> f64 {
+        match self {
+            Quality::High => 0.16,
+            Quality::Medium => 0.10,
+            Quality::Light => 0.05,
+        }
+    }
+
+    /// Bits per second for a picture of this size and rate.
+    pub fn bitrate(self, width: u32, height: u32, fps: f64) -> u32 {
+        let bits = width as f64 * height as f64 * fps.max(1.0) * self.bits_per_pixel();
+        bits.clamp(2_000_000.0, 100_000_000.0) as u32
+    }
+}
+
 /// Position and size of the window on the desktop, in points.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct WindowPlace {
@@ -67,8 +113,7 @@ pub struct Settings {
     /// The mode chosen by the user; `None` for the best one.
     pub mode: Option<VideoMode>,
     pub audio_input: AudioInput,
-    /// The sound output; `None` for the one Windows uses.
-    pub audio_output: Option<String>,
+    pub audio_output: AudioOutput,
     /// 0 to 100.
     pub volume: u32,
     pub muted: bool,
@@ -79,6 +124,9 @@ pub struct Settings {
     pub vsync: bool,
     /// The interface is shown on opening.
     pub show_interface: bool,
+    /// Where recordings go; `None` for the Videos folder.
+    pub record_folder: Option<PathBuf>,
+    pub quality: Quality,
 }
 
 impl Default for Settings {
@@ -89,13 +137,15 @@ impl Default for Settings {
             device_name: String::new(),
             mode: None,
             audio_input: AudioInput::Automatic,
-            audio_output: None,
+            audio_output: AudioOutput::Default,
             volume: 100,
             muted: false,
             fullscreen: false,
             window: None,
             vsync: true,
             show_interface: true,
+            record_folder: None,
+            quality: Quality::High,
         }
     }
 }
@@ -135,21 +185,28 @@ impl Settings {
             AudioInput::Off => "-".into(),
             AudioInput::Named(name) => one_line(name),
         };
+        let audio_output = match &self.audio_output {
+            AudioOutput::Default => String::new(),
+            AudioOutput::Silent => "-".into(),
+            AudioOutput::Named(name) => one_line(name),
+        };
         let window = self.window.map(|w| format!("{},{},{},{}", w.x, w.y, w.width, w.height)).unwrap_or_default();
         format!(
-            "idioma={}\nvideo_id={}\nvideo_nombre={}\nformato={}\naudio_entrada={}\naudio_salida={}\nvolumen={}\nsilencio={}\npantalla_completa={}\nventana={}\nvsync={}\ninterfaz={}\n",
+            "idioma={}\nvideo_id={}\nvideo_nombre={}\nformato={}\naudio_entrada={}\naudio_salida={}\nvolumen={}\nsilencio={}\npantalla_completa={}\nventana={}\nvsync={}\ninterfaz={}\ncarpeta_grabaciones={}\ncalidad={}\n",
             self.language.code(),
             one_line(&self.device_id),
             one_line(&self.device_name),
             self.mode.map(|mode| mode.code()).unwrap_or_default(),
             audio_input,
-            self.audio_output.as_deref().map(one_line).unwrap_or_default(),
+            audio_output,
             self.volume,
             bit(self.muted),
             bit(self.fullscreen),
             window,
             bit(self.vsync),
             bit(self.show_interface),
+            self.record_folder.as_ref().map(|folder| one_line(&folder.to_string_lossy())).unwrap_or_default(),
+            self.quality.code(),
         )
     }
 
@@ -177,7 +234,21 @@ impl Settings {
                         name => AudioInput::Named(name.to_string()),
                     }
                 }
-                "audio_salida" => settings.audio_output = (!raw.is_empty()).then(|| raw.to_string()),
+                "audio_salida" => {
+                    settings.audio_output = match raw {
+                        "" => AudioOutput::Default,
+                        "-" => AudioOutput::Silent,
+                        name => AudioOutput::Named(name.to_string()),
+                    }
+                }
+                "carpeta_grabaciones" => settings.record_folder = (!raw.is_empty()).then(|| PathBuf::from(raw)),
+                "calidad" => {
+                    settings.quality = match raw {
+                        "media" => Quality::Medium,
+                        "ligera" => Quality::Light,
+                        _ => Quality::High,
+                    }
+                }
                 "volumen" => {
                     if let Ok(volume) = raw.parse::<u32>() {
                         settings.volume = volume.min(100);
@@ -233,16 +304,18 @@ mod tests {
             device_name: "Game Capture 4K S".into(),
             mode: Some(VideoMode { width: 1920, height: 1080, fps_num: 60000, fps_den: 1001, subtype: Subtype::Nv12 }),
             audio_input: AudioInput::Named("Digital Audio Interface (Game Capture 4K S)".into()),
-            audio_output: Some("Auriculares (USB)".into()),
+            audio_output: AudioOutput::Named("Auriculares (USB)".into()),
             volume: 75,
             muted: true,
             fullscreen: true,
             window: Some(WindowPlace { x: -1920.0, y: 0.0, width: 1280.0, height: 720.0 }),
             vsync: false,
             show_interface: false,
+            record_folder: Some(PathBuf::from("D:\\Grabaciones\\Xbox")),
+            quality: Quality::Light,
         };
         assert_eq!(Settings::from_text(&settings.to_text()), settings);
-        let off = Settings { audio_input: AudioInput::Off, ..Settings::default() };
+        let off = Settings { audio_input: AudioInput::Off, audio_output: AudioOutput::Silent, quality: Quality::Medium, ..Settings::default() };
         assert_eq!(Settings::from_text(&off.to_text()), off);
     }
 
@@ -251,6 +324,14 @@ mod tests {
         let settings = Settings::from_text("otra=1\nvolumen=muchísimo\nventana=1,2\nsilencio=quizá\nvsync=0\nsin igual");
         assert_eq!(settings, Settings { vsync: false, ..Settings::default() });
         assert_eq!(Settings::from_text("volumen=250").volume, 100);
+    }
+
+    #[test]
+    fn bitrates_follow_size_rate_and_quality() {
+        assert_eq!(Quality::High.bitrate(1920, 1080, 60.0) / 1_000_000, 19);
+        assert!(Quality::Light.bitrate(1920, 1080, 60.0) < Quality::Medium.bitrate(1920, 1080, 60.0));
+        assert_eq!(Quality::Light.bitrate(320, 240, 30.0), 2_000_000, "nunca menos de 2 Mbit/s");
+        assert_eq!(Quality::High.bitrate(7680, 4320, 120.0), 100_000_000, "ni más de 100");
     }
 
     #[test]

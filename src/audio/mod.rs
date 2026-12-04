@@ -11,6 +11,7 @@ use cpal::{SampleFormat, SizedSample, StreamConfig};
 
 use self::bridge::{gain, map_channels, Bridge, Resampler, Stats};
 use crate::i18n::trf;
+use crate::settings::AudioOutput;
 
 /// Volume and mute, shared with the output thread.
 #[derive(Debug)]
@@ -78,15 +79,16 @@ pub fn matching_input<'a>(video_name: &str, inputs: &'a [String]) -> Option<&'a 
 /// The sound being played. Dropping it stops the sound.
 pub struct Session {
     _input: cpal::Stream,
-    _output: cpal::Stream,
+    /// None with no monitoring: the sound is read but not played.
+    _output: Option<cpal::Stream>,
     /// Set when either side fails (a device was unplugged…).
     pub failed: Arc<Mutex<Option<String>>>,
     pub input_name: String,
     pub output_name: String,
     bridge: Arc<Mutex<Bridge>>,
-    /// Sample rate and channels of each side.
+    /// Sample rate and channels of each side (no output: not monitoring).
     pub input_format: (u32, u16),
-    pub output_format: (u32, u16),
+    pub output_format: Option<(u32, u16)>,
 }
 
 fn find(devices: impl Iterator<Item = cpal::Device>, name: &str) -> Option<cpal::Device> {
@@ -94,8 +96,8 @@ fn find(devices: impl Iterator<Item = cpal::Device>, name: &str) -> Option<cpal:
 }
 
 impl Session {
-    /// Plays input `input` on output `output` (`None`: the one Windows uses).
-    pub fn start(input: &str, output: Option<&str>, controls: Arc<Controls>) -> Result<Session, String> {
+    /// Plays input `input` on `output`.
+    pub fn start(input: &str, output: &AudioOutput, controls: Arc<Controls>) -> Result<Session, String> {
         let host = cpal::default_host();
         let error = |what: &str, error: &dyn std::fmt::Display| trf("{}: {}", "{}: {}", &[what, &error.to_string()]);
 
@@ -105,20 +107,26 @@ impl Session {
             .and_then(|devices| find(devices, input))
             .ok_or_else(|| trf("No encuentro la entrada de audio «{}».", "Can't find the audio input “{}”.", &[input]))?;
         let output_device = match output {
-            Some(name) => host
-                .output_devices()
-                .ok()
-                .and_then(|devices| find(devices, name))
-                .ok_or_else(|| trf("No encuentro la salida de audio «{}».", "Can't find the audio output “{}”.", &[name]))?,
-            None => host.default_output_device().ok_or_else(|| trf("No hay salida de audio.", "There is no audio output.", &[]))?,
+            AudioOutput::Named(name) => Some(
+                host.output_devices()
+                    .ok()
+                    .and_then(|devices| find(devices, name))
+                    .ok_or_else(|| trf("No encuentro la salida de audio «{}».", "Can't find the audio output “{}”.", &[name]))?,
+            ),
+            AudioOutput::Default => Some(host.default_output_device().ok_or_else(|| trf("No hay salida de audio.", "There is no audio output.", &[]))?),
+            AudioOutput::Silent => None,
         };
 
         let input_config = input_device.default_input_config().map_err(|e| error(input, &e))?;
-        let output_config = output_device.default_output_config().map_err(|e| error("salida", &e))?;
-        let out_channels = output_config.channels() as usize;
-        let out_rate = output_config.sample_rate();
+        let output_config = match &output_device {
+            Some(device) => Some(device.default_output_config().map_err(|e| error("salida", &e))?),
+            None => None,
+        };
         let in_channels = input_config.channels() as usize;
         let in_rate = input_config.sample_rate();
+        // Without an output, the queue keeps the capture's own format.
+        let out_channels = output_config.as_ref().map_or(in_channels, |config| config.channels() as usize);
+        let out_rate = output_config.as_ref().map_or(in_rate, |config| config.sample_rate());
 
         let bridge = Arc::new(Mutex::new(Bridge::new(out_channels, out_rate)));
         let failed = Arc::new(Mutex::new(None::<String>));
@@ -129,7 +137,11 @@ impl Session {
         let mut resampled: Vec<f32> = Vec::new();
         let mut frame_out = vec![0.0f32; out_channels];
         let push_bridge = bridge.clone();
+        let monitoring = output_device.is_some();
         let on_input = move |samples: &[f32]| {
+            if !monitoring {
+                return;
+            }
             mapped.clear();
             for frame in samples.chunks_exact(in_channels.max(1)) {
                 map_channels(frame, &mut frame_out);
@@ -146,31 +158,39 @@ impl Session {
         .map_err(|e| error(input, &e))?;
 
         // Playback: out of the queue, at the chosen volume.
-        let pull_bridge = bridge.clone();
-        let on_output = move |samples: &mut [f32]| {
-            pull_bridge.lock().unwrap().pull(samples);
-            let gain = controls.gain();
-            if gain != 1.0 {
-                samples.iter_mut().for_each(|sample| *sample *= gain);
+        let output_stream = match (&output_device, &output_config) {
+            (Some(device), Some(config)) => {
+                let pull_bridge = bridge.clone();
+                let on_output = move |samples: &mut [f32]| {
+                    pull_bridge.lock().unwrap().pull(samples);
+                    let gain = controls.gain();
+                    if gain != 1.0 {
+                        samples.iter_mut().for_each(|sample| *sample *= gain);
+                    }
+                };
+                let output_failed = failed.clone();
+                let stream = build_output(device, &config.config(), config.sample_format(), on_output, move |e| {
+                    output_failed.lock().unwrap().get_or_insert(e);
+                })
+                .map_err(|e| error("salida", &e))?;
+                Some(stream)
             }
+            _ => None,
         };
-        let output_failed = failed.clone();
-        let output_stream = build_output(&output_device, &output_config.config(), output_config.sample_format(), on_output, move |e| {
-            output_failed.lock().unwrap().get_or_insert(e);
-        })
-        .map_err(|e| error("salida", &e))?;
 
         input_stream.play().map_err(|e| error(input, &e))?;
-        output_stream.play().map_err(|e| error("salida", &e))?;
+        if let Some(stream) = &output_stream {
+            stream.play().map_err(|e| error("salida", &e))?;
+        }
         Ok(Session {
             _input: input_stream,
             _output: output_stream,
             failed,
             input_name: input.to_string(),
-            output_name: device_name(&output_device).unwrap_or_default(),
+            output_name: output_device.as_ref().and_then(device_name).unwrap_or_default(),
             bridge,
             input_format: (in_rate, in_channels as u16),
-            output_format: (out_rate, out_channels as u16),
+            output_format: output_config.as_ref().map(|_| (out_rate, out_channels as u16)),
         })
     }
 
