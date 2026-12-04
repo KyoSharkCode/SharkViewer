@@ -6,6 +6,7 @@ vuelve directo a la imagen, con su sonido, en la pantalla y el tamaño donde lo 
 Gratuita y de código abierto, escrita en Rust (sin navegador embebido: se compila a un único
 `SharkViewer.exe`).
 
+**[Descargar SharkViewer](https://kyosharkcode.github.io/SharkViewer/)** ·
 [Todas las versiones](https://github.com/KyoSharkCode/SharkViewer/releases) ·
 [Reportar un error o proponer una idea](https://github.com/KyoSharkCode/SharkViewer/issues)
 
@@ -120,6 +121,7 @@ cargo run
   `Trazos.qml`.
 - `SHARKVIEWER_DEMO=1` añade un patrón de prueba a la lista de dispositivos, para probar sin
   capturadora (fuera de Windows siempre está).
+- La página de descarga está en `web/` y se publica sola en GitHub Pages al cambiarla en `main`.
 - El icono se genera con `python3 tools/icono/generar_icono.py` (necesita Pillow).
 
 ### Publicar una versión
