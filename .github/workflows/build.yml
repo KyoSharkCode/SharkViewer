@@ -43,10 +43,19 @@ jobs:
     runs-on: windows-latest
     permissions:
       contents: write # publicar la versión (solo con una etiqueta v*)
+    env:
+      # Signing with SignPath (docs/FIRMA.md): only on a tag, and only when these repository
+      # variables and the SIGNPATH_API_TOKEN secret are set.
+      SIGNPATH_ORGANIZATION_ID: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+      SIGNPATH_PROJECT_SLUG: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+      SIGNPATH_POLICY_SLUG: ${{ vars.SIGNPATH_POLICY_SLUG }}
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-about
 
       # FFmpeg precompilado (~60 MB): se guarda en caché entre ejecuciones.
       - name: Caché de FFmpeg
@@ -86,12 +95,13 @@ jobs:
         run: cargo build --release
 
       # La carpeta que se reparte: el ejecutable, las DLL de FFmpeg que usa y los textos
-      # legales (licenses/ con la licencia de FFmpeg).
+      # legales (licenses/ con la licencia de FFmpeg y las de las bibliotecas de Rust, que
+      # reúne cargo about: ver about.toml).
       - name: Empaquetar
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force dist\SharkViewer\licenses | Out-Null
-          Copy-Item target\release\SharkViewer.exe, LICENSE, MARCA.md dist\SharkViewer\
+          Copy-Item target\release\SharkViewer.exe, LICENSE, MARCA.md, PRIVACIDAD.md dist\SharkViewer\
           foreach ($lib in "avcodec", "avformat", "avutil", "swresample") {
             $dll = Get-ChildItem "$env:FFMPEG_DIR\bin\$lib-*.dll"
             if (-not $dll) { throw "Falta $lib-*.dll" }
@@ -100,13 +110,39 @@ jobs:
           Copy-Item licenses\* dist\SharkViewer\licenses\
           Copy-Item LICENSE dist\SharkViewer\licenses\GPL-3.0.txt
           Copy-Item "$env:FFMPEG_DIR\LICENSE" dist\SharkViewer\licenses\FFmpeg.txt
+          cargo about generate --fail tools\licencias\crates.hbs -o dist\SharkViewer\licenses\crates-rust.html
+          if ($LASTEXITCODE -ne 0) { throw "No se pudieron reunir las licencias de las bibliotecas de Rust" }
 
       - name: Subir ejecutable
+        id: ejecutable
         uses: actions/upload-artifact@v4
         with:
           name: SharkViewer-windows-x64
           path: dist/SharkViewer
           if-no-files-found: error
+
+      # Only on a tag and with SignPath set up: signs SharkViewer.exe and replaces the folder
+      # with the signed one (the installer and the .zip carry the signed one).
+      - name: Firmar el ejecutable
+        id: firma-ejecutable
+        if: github.ref_type == 'tag' && env.SIGNPATH_ORGANIZATION_ID != ''
+        uses: signpath/github-action-submit-signing-request@v1
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ env.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ env.SIGNPATH_PROJECT_SLUG }}
+          signing-policy-slug: ${{ env.SIGNPATH_POLICY_SLUG }}
+          artifact-configuration-slug: ejecutable
+          github-artifact-id: ${{ steps.ejecutable.outputs.artifact-id }}
+          wait-for-completion: true
+          output-artifact-directory: dist/SharkViewer-firmado
+
+      - name: Usar el ejecutable firmado
+        if: steps.firma-ejecutable.outcome == 'success'
+        shell: pwsh
+        run: |
+          Remove-Item -Recurse -Force dist\SharkViewer
+          Move-Item dist\SharkViewer-firmado dist\SharkViewer
 
       # Versión del proyecto (Cargo.toml). Con una etiqueta, debe coincidir con ella.
       - name: Versión
@@ -134,11 +170,31 @@ jobs:
           Compress-Archive -Path dist\SharkViewer -DestinationPath "dist\SharkViewer-${{ steps.version.outputs.version }}-Windows.zip"
 
       - name: Subir instalador
+        id: instalador
         uses: actions/upload-artifact@v4
         with:
           name: SharkViewer-instalador
           path: dist/SharkViewer-*-Setup.exe
           if-no-files-found: error
+
+      - name: Firmar el instalador
+        id: firma-instalador
+        if: github.ref_type == 'tag' && env.SIGNPATH_ORGANIZATION_ID != ''
+        uses: signpath/github-action-submit-signing-request@v1
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ env.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ env.SIGNPATH_PROJECT_SLUG }}
+          signing-policy-slug: ${{ env.SIGNPATH_POLICY_SLUG }}
+          artifact-configuration-slug: instalador
+          github-artifact-id: ${{ steps.instalador.outputs.artifact-id }}
+          wait-for-completion: true
+          output-artifact-directory: dist/instalador-firmado
+
+      - name: Usar el instalador firmado
+        if: steps.firma-instalador.outcome == 'success'
+        shell: pwsh
+        run: Move-Item -Force dist\instalador-firmado\SharkViewer-*-Setup.exe dist\
 
       # Solo con una etiqueta v*: el código fuente de FFmpeg y de x264 que exige la GPL
       # (licenses/LEEME.md). FFmpeg, comprobado con su SHA-256; x264, por su commit.

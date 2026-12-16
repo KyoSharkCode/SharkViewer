@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>SharkViewer · Descargar</title>
-<meta name="description" content="SharkViewer: ve y graba tu capturadora o cámara en Windows con el mínimo retraso, sin OBS. Gratis y de código abierto.">
+<meta name="description" content="SharkViewer: ve, juega y graba lo que entra por tu capturadora o cámara en Windows, con el mínimo retraso. Gratis y de código abierto.">
 <link rel="icon" href="icono.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -98,31 +98,18 @@
   .apoyo { text-align: center; }
   .apoyo p { color: var(--espuma); font-size: 15px; margin: 0 0 22px; }
   .boton.oro { background: var(--oro); }
-  /* SharkTools: la suite que instala todas las apps */
-  .suite { display: flex; flex-wrap: wrap; align-items: center; gap: 18px 22px; margin-top: 44px;
-    background: var(--pegatina); border-radius: 24px; padding: 22px 26px;
-    box-shadow: 0 0 0 5px var(--lavanda), 0 0 0 10px var(--abisal), 0 10px 0 10px var(--abisal);
-    transform: rotate(.6deg); }
-  .suite img { width: 68px; height: 68px; border-radius: 16px; flex: none; }
-  .suite .texto { flex: 1 1 280px; }
-  .suite h3 { font-family: "Fredoka", sans-serif; font-weight: 700; font-size: 24px; margin: 8px 0 4px; color: var(--perla); }
-  .suite p { margin: 0; font-size: 14px; line-height: 1.5; color: var(--espuma); }
-  .suite p a { color: var(--bioluz); }
-  .boton.menor { font-size: 18px; padding: 13px 22px; border-radius: 16px; background: var(--lavanda);
-    box-shadow: 0 0 0 3px #fff, 0 0 0 6px var(--abisal), 0 6px 0 6px var(--abisal); }
-  /* Botones del pie: pegatinas pequeñas */
-  .pie-botones { display: flex; flex-wrap: wrap; justify-content: center; gap: 22px 20px; margin: 22px 0 30px; }
-  .pegatina { display: inline-flex; align-items: center; gap: 8px; text-decoration: none;
-    font-family: "Fredoka", sans-serif; font-weight: 600; font-size: 15px; color: var(--perla);
-    background: var(--pegatina); padding: 10px 18px; border-radius: 14px;
-    box-shadow: 0 0 0 3px #fff, 0 0 0 6px var(--abisal), 0 6px 0 6px var(--abisal);
-    transition: transform .2s cubic-bezier(.34, 1.56, .64, 1); }
-  .pegatina:hover { transform: translateY(-3px) rotate(-1.5deg); }
-  .pegatina:nth-child(even):hover { transform: translateY(-3px) rotate(1.5deg); }
-  .pegatina.luz { background: var(--bioluz); color: var(--abisal); }
-  .pegatina svg { width: 18px; height: 18px; flex: none; }
-  footer a.pegatina { color: var(--perla); }
-  footer a.pegatina.luz { color: var(--abisal); }
+  .boton.lavanda { background: var(--lavanda); }
+  .boton.espuma { background: var(--espuma); }
+  /* Botones pequeños del pie (¿Algo falla?, Licencias, Marca): la misma pegatina, en chico */
+  .boton.pequeno { font-size: 15px; padding: 9px 16px; gap: 8px; border-radius: 14px;
+    box-shadow: 0 0 0 3px #fff, 0 0 0 6px var(--abisal), 0 5px 0 6px var(--abisal); }
+  .boton.pequeno svg { width: 18px; height: 18px; }
+  .botones-pie { display: flex; flex-wrap: wrap; justify-content: center; gap: 20px; margin: 14px 0 22px; }
+  .botones-pie .boton:nth-child(odd):hover { transform: translateY(-3px) rotate(1deg); }
+  .suite { text-align: center; }
+  .suite p { margin: 0 0 22px; }
+  .suite .enlace { display: block; margin-top: 22px; font-size: 14px; }
+  .suite .enlace a { color: var(--bioluz); }
   footer { text-align: center; margin-top: 56px; font-size: 13px; line-height: 1.7; color: var(--espuma); }
   footer a { color: var(--bioluz); }
   .legal { max-width: 640px; margin: 10px auto 0; font-size: 12px; opacity: .85; }
@@ -157,7 +144,7 @@
   <section class="tarjeta">
     <div class="descarga">
       <div>
-        <span class="chip" id="estado">EARLY ACCESS</span>
+        <span class="chip" id="estado">Gratis y libre</span>
         <div class="version" id="version">Buscando la última versión…</div>
         <div class="detalle" id="detalle">Windows 10 y 11 (64 bits)</div>
       </div>
@@ -170,21 +157,11 @@
       ¿Prefieres sin instalar? <a id="zip" href="https://github.com/KyoSharkCode/SharkViewer/releases/latest">Versión portable (.zip)</a>
       · <a href="https://github.com/KyoSharkCode/SharkViewer/releases">Todas las versiones</a>
     </div>
-    <div class="novedades" id="novedades"></div>
-  </section>
-
-  <section class="suite" aria-label="SharkTools">
-    <img src="sharktools.png" alt="">
-    <div class="texto">
-      <span class="chip oro">NUEVO</span>
-      <h3>¿Quieres todas las apps Shark? 🦈</h3>
-      <p><b>SharkTools</b> instala SharkViewer, SharkCut, SharkPaint y las que vengan desde un solo sitio, las abre y las mantiene
-        al día. Gratis y de código abierto: <a href="https://github.com/KyoSharkCode/SharkTools">código en GitHub</a>.</p>
+    <div class="secundario">
+      🧰 ¿Quieres todas las apps Shark? Instálalas juntas con
+      <a href="https://kyosharkcode.github.io/SharkTools/">SharkTools</a>.
     </div>
-    <a class="boton menor" href="https://kyosharkcode.github.io/SharkTools/">
-      <span>Conocer SharkTools</span>
-      <svg viewBox="0 0 24 24" fill="none" stroke="#0A1030" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
-    </a>
+    <div class="novedades" id="novedades"></div>
   </section>
 
   <h2>¿Qué trae? ✨</h2>
@@ -192,10 +169,10 @@
     <div class="funcion"><h3>El mínimo retraso</h3><p>La imagen de tu capturadora va directa a la tarjeta gráfica y sale en el siguiente fotograma. Nunca se acumula retraso: si llega una imagen nueva, la vieja se descarta.</p></div>
     <div class="funcion"><h3>Se acuerda de todo</h3><p>Dispositivo, resolución, audio, volumen, pantalla completa y monitor. Ábrela y estás jugando, sin configurar nada otra vez.</p></div>
     <div class="funcion"><h3>Sonido sincronizado</h3><p>Encuentra sola el audio de tu capturadora y lo manda a tus altavoces o audífonos sin atrasarse respecto a la imagen.</p></div>
-    <div class="funcion"><h3>Graba tus partidas</h3><p>Pulsa R y graba en MKV con la tarjeta gráfica (NVIDIA, AMD o Intel). Si el PC se apaga a mitad, lo grabado se conserva.</p></div>
-    <div class="funcion"><h3>Interfaz que no estorba</h3><p>Pulsa H y desaparece; el puntero también se esconde solo. Solo queda tu juego.</p></div>
+    <div class="funcion"><h3>Graba tus partidas</h3><p>Pulsa R y graba en MKV con tu tarjeta gráfica o, si no puede, con el procesador. Si el PC se apaga a mitad, lo grabado se conserva.</p></div>
+    <div class="funcion"><h3>Interfaz que no estorba</h3><p>Pulsa H y desaparece; el puntero también se esconde solo. F11 pone la pantalla completa, M silencia, ↑ ↓ cambian el volumen y F1 te enseña todos los atajos.</p></div>
     <div class="funcion"><h3>Se reconecta sola</h3><p>Si desconectas la capturadora, la espera y vuelve en cuanto la conectas, aunque sea en otro puerto USB.</p></div>
-    <div class="funcion"><h3>Para tu montaje</h3><p>Elige la salida de audio o «Sin monitoreo» si ya oyes la consola por otro camino, como Wave Link.</p></div>
+    <div class="funcion"><h3>Para tu montaje</h3><p>Elige por dónde se oye o usa «Sin monitoreo» si ya oyes la consola por otro camino, como un mezclador de audio.</p></div>
     <div class="funcion"><h3>Ligera y privada</h3><p>Hecha en Rust, sin navegador por dentro. No recoge datos ni se conecta a internet.</p></div>
   </div>
 
@@ -211,23 +188,30 @@
   <div class="nota">
     <ul class="requisitos">
       <li><b>Windows 10 u 11</b> de 64 bits.</li>
-      <li>Una <b>capturadora o cámara</b> que Windows reconozca como cámara (UVC): Elgato 4K S, HD60 S+ o Cam Link, AVerMedia Live Gamer, webcams…</li>
+      <li>Una <b>capturadora o cámara</b> que Windows reconozca como cámara: las que funcionan por USB sin programas propios, como capturadoras HDMI y webcams.</li>
       <li><b>Para jugar:</b> el cable HDMI de la consola en la entrada (<i>IN</i>) de la capturadora y la capturadora en un puerto USB 3.</li>
     </ul>
-  </div>
-
-  <h2>Atajos ⌨️</h2>
-  <div class="nota">
-    <b>H</b> muestra u oculta la interfaz · <b>F11</b> o doble clic, pantalla completa · <b>R</b> graba ·
-    <b>M</b> silencia · <b>↑ ↓</b> volumen · <b>F1</b> todos los atajos
   </div>
 
   <h2>Antes de instalar 💙</h2>
   <div class="nota">
     <b>Windows puede avisar</b> («Windows protegió tu PC») porque SharkViewer aún no tiene firma digital:
     pulsa <b>Más información → Ejecutar de todas formas</b>.<br>
-    Es software libre: <a style="color:var(--bioluz)" href="https://github.com/KyoSharkCode/SharkViewer">código en GitHub</a>,
-    bajo la licencia GPL 3.0. Para grabar usa FFmpeg, también libre: su código se publica junto a cada versión.
+    <b>Siempre al día con SharkTools:</b> SharkViewer no se conecta a internet; si la instalas con
+    SharkTools, ahí te avisa de las versiones nuevas.<br>
+    Es software libre: <a style="color:var(--bioluz)" href="https://github.com/KyoSharkCode/SharkViewer">código en GitHub</a>
+    y las licencias de sus componentes van en la carpeta <i>licenses</i>.
+  </div>
+
+  <h2>Todas las apps Shark 🧰</h2>
+  <div class="nota suite">
+    <p><b>SharkTools</b> reúne todas las apps Shark en un solo sitio: instala SharkViewer y las demás
+      con un clic y tenlas siempre al día. Gratis para Windows, sin cuentas ni datos.</p>
+    <a class="boton" href="https://kyosharkcode.github.io/SharkTools/">
+      <svg viewBox="0 0 24 24" fill="none" stroke="#0A1030" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h16v11a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1zM9 8V5h6v3M4 13h16"/></svg>
+      <span>Conocer SharkTools</span>
+    </a>
+    <span class="enlace">Software libre: <a href="https://github.com/KyoSharkCode/SharkTools">código en GitHub</a></span>
   </div>
 
   <!-- Se muestra solo si ENLACE_KOFI (en el script de abajo) tiene una dirección. -->
@@ -236,23 +220,28 @@
     <p>SharkViewer es gratis y siempre lo será. Si te ayuda, puedes invitarme a un café en Ko-fi.</p>
     <a class="boton oro" id="botonKofi" href="#" target="_blank" rel="noopener">
       <svg viewBox="0 0 24 24" fill="none" stroke="#0A1030" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20s-7-4.5-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.5-7 10-7 10z"/></svg>
-      <span>Apoya en Ko-fi</span>
+      <span>Apoyar en Ko-fi</span>
     </a>
   </section>
 
   <footer>
     Hecho con 💙 por <b>@KyoSumiVT</b>
-    <div class="pie-botones">
-      <a class="pegatina luz" href="https://github.com/KyoSharkCode/SharkViewer/issues">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v11H9l-5 4z"/></svg>
-        ¿Algo falla? Cuéntanoslo</a>
-      <a class="pegatina" href="https://github.com/KyoSharkCode/SharkViewer/blob/main/LICENSE">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h9l4 4v14H6zM14 3v5h5M9 13h6M9 17h6"/></svg>
-        Licencia</a>
-      <a class="pegatina" href="https://github.com/KyoSharkCode/SharkViewer/blob/main/MARCA.md">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M3 18c4-1 7-6 9-14 1 6 4 11 9 14z"/></svg>
-        Marca</a>
+    <div class="botones-pie">
+      <a class="boton pequeno" href="https://github.com/KyoSharkCode/SharkViewer/issues">
+        <svg viewBox="0 0 24 24" fill="none" stroke="#0A1030" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 5h14a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1h-8l-5 4v-4H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1zM12 8v3M12 13.5v.01"/></svg>
+        <span>¿Algo falla? Cuéntanoslo</span>
+      </a>
+      <a class="boton pequeno lavanda" href="https://github.com/KyoSharkCode/SharkViewer/blob/main/licenses/LEEME.md">
+        <svg viewBox="0 0 24 24" fill="none" stroke="#0A1030" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8zM14 3v5h5M9 13h6M9 17h6"/></svg>
+        <span>Licencias</span>
+      </a>
+      <a class="boton pequeno espuma" href="https://github.com/KyoSharkCode/SharkViewer/blob/main/MARCA.md">
+        <svg viewBox="0 0 24 24" fill="#0A1030" stroke="none"><path d="M2.75 18.76C7.79 17.56 14.75 12.28 21.23 3.4C18.35 7.96 16.91 13.48 18.83 18.76Z"/></svg>
+        <span>Marca</span>
+      </a>
     </div>
+    <a href="privacidad.html">Privacidad</a> ·
+    <a href="firma.html">Firma del código</a>
     <p class="legal">© 2026 KyoSumiVT. SharkViewer es software libre bajo la licencia GPL 3.0.
       El nombre «SharkViewer», el logotipo y el icono no están cubiertos por esa licencia:
       una versión modificada debe llevar otro nombre y otro icono.</p>

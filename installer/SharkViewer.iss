@@ -30,6 +30,8 @@ AppPublisherURL=https://kyosharkcode.github.io/SharkViewer/
 AppSupportURL=https://github.com/KyoSharkCode/SharkViewer/issues
 AppUpdatesURL=https://kyosharkcode.github.io/SharkViewer/
 DefaultDirName={autopf}\SharkViewer
+; Every Shark app goes into the "SharkApps" folder of the Start menu.
+DefaultGroupName=SharkApps
 DisableProgramGroupPage=yes
 DisableDirPage=auto
 PrivilegesRequired=lowest
@@ -50,18 +52,33 @@ CloseApplications=force
 RestartApplications=no
 
 [Languages]
+; Spanish and English, like the app. The language dialog starts on the one of Windows; a
+; silent install or update shows no dialog and uses it directly.
 Name: "es"; MessagesFile: "compiler:Languages\Spanish.isl"
+Name: "en"; MessagesFile: "compiler:Default.isl"
+
+[CustomMessages]
+es.Escritorio=Crear un acceso directo en el escritorio
+en.Escritorio=Create a desktop shortcut
+es.Accesos=Accesos directos:
+en.Accesos=Shortcuts:
+es.Abrir=Abrir SharkViewer
+en.Abrir=Open SharkViewer
 
 [Tasks]
-Name: "escritorio"; Description: "Crear un acceso directo en el escritorio"; GroupDescription: "Accesos directos:"
+Name: "escritorio"; Description: "{cm:Escritorio}"; GroupDescription: "{cm:Accesos}"
 
 [Files]
 Source: "{#SourceDir}\*"; DestDir: "{app}"; Flags: recursesubdirs createallsubdirs ignoreversion
 
+[InstallDelete]
+; Version 0.1.0 left a loose shortcut in the Start menu: it now lives in SharkApps.
+Type: files; Name: "{autoprograms}\SharkViewer.lnk"
+
 [Icons]
-Name: "{autoprograms}\SharkViewer"; Filename: "{app}\SharkViewer.exe"; AppUserModelID: "KyoSumiVT.SharkViewer"
+Name: "{group}\SharkViewer"; Filename: "{app}\SharkViewer.exe"; AppUserModelID: "KyoSumiVT.SharkViewer"
 Name: "{autodesktop}\SharkViewer"; Filename: "{app}\SharkViewer.exe"; AppUserModelID: "KyoSumiVT.SharkViewer"; Tasks: escritorio
 
 [Run]
 ; Sin skipifsilent: tras una actualización silenciosa también se vuelve a abrir.
-Filename: "{app}\SharkViewer.exe"; Description: "Abrir SharkViewer"; Flags: nowait postinstall
+Filename: "{app}\SharkViewer.exe"; Description: "{cm:Abrir}"; Flags: nowait postinstall
