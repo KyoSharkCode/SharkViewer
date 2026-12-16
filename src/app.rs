@@ -745,7 +745,7 @@ impl ViewerApp {
         }
         if let Some(session) = &self.audio {
             // What the sound is doing, to tell what is wrong if it sounds wrong.
-            let format = |(rate, channels): (u32, u16)| format!("{} kHz · {channels} can.", video::fps_label(rate as f64 / 1000.0));
+            let format = |(rate, channels): (u32, u16)| trf("{} kHz · {} can.", "{} kHz · {} ch.", &[&video::fps_label(rate as f64 / 1000.0), &channels.to_string()]);
             let stats = session.stats();
             let text = match session.output_format {
                 Some(output) => trf(

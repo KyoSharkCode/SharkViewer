@@ -10,7 +10,7 @@ use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use cpal::{SampleFormat, SizedSample, StreamConfig};
 
 use self::bridge::{gain, map_channels, Bridge, Resampler, Stats};
-use crate::i18n::trf;
+use crate::i18n::{tr, trf};
 use crate::record::Tap;
 use crate::settings::AudioOutput;
 
@@ -122,7 +122,7 @@ impl Session {
 
         let input_config = input_device.default_input_config().map_err(|e| error(input, &e))?;
         let output_config = match &output_device {
-            Some(device) => Some(device.default_output_config().map_err(|e| error("salida", &e))?),
+            Some(device) => Some(device.default_output_config().map_err(|e| error(tr("salida", "output"), &e))?),
             None => None,
         };
         let in_channels = input_config.channels() as usize;
@@ -178,7 +178,7 @@ impl Session {
                 let stream = build_output(device, &config.config(), config.sample_format(), on_output, move |e| {
                     output_failed.lock().unwrap().get_or_insert(e);
                 })
-                .map_err(|e| error("salida", &e))?;
+                .map_err(|e| error(tr("salida", "output"), &e))?;
                 Some(stream)
             }
             _ => None,
@@ -186,7 +186,7 @@ impl Session {
 
         input_stream.play().map_err(|e| error(input, &e))?;
         if let Some(stream) = &output_stream {
-            stream.play().map_err(|e| error("salida", &e))?;
+            stream.play().map_err(|e| error(tr("salida", "output"), &e))?;
         }
         Ok(Session {
             _input: input_stream,
