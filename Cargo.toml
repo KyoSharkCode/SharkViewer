@@ -1,9 +1,11 @@
 [package]
 name = "sharkviewer"
-version = "0.1.0"
+version = "0.1.1"
 edition = "2021"
 description = "Visor de capturadoras y cámaras para Windows, con la menor latencia posible"
 license = "GPL-3.0-only"
+# Not on crates.io: also keeps it out of the list of third-party licences (about.toml).
+publish = false
 build = "build.rs"
 
 [lib]

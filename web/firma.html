@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SharkViewer · Firma del código</title>
+<meta name="description" content="Política de firma del código de SharkViewer: qué se firma, quién lo aprueba y cómo se compila.">
+<link rel="icon" href="icono.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cherry+Bomb+One&family=Fredoka:wght@600;700&family=M+PLUS+Rounded+1c:wght@400;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="texto.css">
+</head>
+<body data-titulo-es="SharkViewer · Firma del código" data-titulo-en="SharkViewer · Code signing policy">
+<nav class="idioma" aria-label="Idioma / Language">
+  <button type="button" data-idioma="es" aria-pressed="true">ES</button>
+  <button type="button" data-idioma="en" aria-pressed="false">EN</button>
+</nav>
+<main>
+  <a class="volver enlace-idioma" href="./"><img src="icono.png" alt=""> SharkViewer</a>
+
+  <div class="es">
+  <h1>Política de firma del código</h1>
+  <p class="fecha">Última actualización: 16 de diciembre de 2026</p>
+
+  <div class="tarjeta">
+    <h2>Estado</h2>
+    <!-- Cuando SignPath Foundation apruebe el proyecto, cambiar este párrafo por:
+         «Firma de código gratuita de SignPath.io, certificado de SignPath Foundation.» -->
+    <p class="resumen"><b>Pendiente.</b> SharkViewer va a solicitar la firma de código gratuita de
+      <a href="https://signpath.io">SignPath.io</a>, con certificado de
+      <a href="https://signpath.org">SignPath Foundation</a>. Hasta que se apruebe, las versiones
+      publicadas no van firmadas y Windows puede mostrar un aviso al instalarlas.</p>
+
+    <h2>Qué se firma</h2>
+    <ul>
+      <li>El ejecutable de SharkViewer (<code>SharkViewer.exe</code>) y el instalador
+        (<code>SharkViewer-X.Y.Z-Setup.exe</code>) de cada versión publicada en
+        <a href="https://github.com/KyoSharkCode/SharkViewer/releases">GitHub Releases</a>.</li>
+      <li>Solo se firma lo que se compila a partir del código de este proyecto. Las bibliotecas de otros
+        autores que van con SharkViewer (las de grabación de video) se reparten tal como las publican sus autores, sin
+        firmarlas con el certificado de SharkViewer.</li>
+    </ul>
+
+    <h2>Cómo se compila</h2>
+    <ul>
+      <li>Todo lo que se firma se compila en GitHub Actions, a partir del código público del repositorio
+        <a href="https://github.com/KyoSharkCode/SharkViewer">KyoSharkCode/SharkViewer</a>, con el flujo
+        <code>.github/workflows/build.yml</code>. Nunca se firma nada compilado en un equipo personal.</li>
+      <li>Solo se firma al publicar una versión: una etiqueta <code>vX.Y.Z</code> en la rama principal,
+        que debe coincidir con la versión del proyecto.</li>
+      <li>Cada firma la aprueba a mano una persona aprobadora antes de que se publique la versión.</li>
+    </ul>
+
+    <h2>Equipo y funciones</h2>
+    <ul>
+      <li><b>Autora y revisora del código:</b> KyoSumiVT (<a href="https://github.com/KyoSharkCode">@KyoSharkCode</a>).
+        Todos los cambios llegan a la rama principal mediante <i>pull requests</i> que ella revisa.</li>
+      <li><b>Aprobadora de las firmas:</b> KyoSumiVT.</li>
+    </ul>
+    <p>Las cuentas del equipo en GitHub y en SignPath deben tener activada la verificación en dos pasos.</p>
+
+    <h2>Privacidad</h2>
+    <p>SharkViewer no se conecta a internet ni envía información a otros sistemas: ver su
+      <a class="enlace-idioma" href="privacidad.html">política de privacidad</a>.</p>
+
+    <h2>Avisos</h2>
+    <p>Si crees que un archivo firmado con el certificado de SharkViewer no viene de este proyecto o se ha
+      usado mal, avisa en <a href="https://github.com/KyoSharkCode/SharkViewer/issues">GitHub</a>.</p>
+
+  </div>
+  </div>
+
+  <div class="en">
+  <h1>Code signing policy</h1>
+  <p class="fecha">Last updated: December 16, 2026</p>
+
+  <div class="tarjeta">
+    <h2>Status</h2>
+    <!-- When SignPath Foundation approves the project, replace this paragraph with:
+         "Free code signing provided by SignPath.io, certificate by SignPath Foundation." -->
+    <p class="resumen"><b>Pending.</b> SharkViewer is applying for free code signing provided by
+      <a href="https://signpath.io">SignPath.io</a>, with a certificate by
+      <a href="https://signpath.org">SignPath Foundation</a>. Until it is approved, releases are not
+      signed and Windows may show a warning when you install them.</p>
+
+    <h2>What is signed</h2>
+    <ul>
+      <li>The SharkViewer executable (<code>SharkViewer.exe</code>) and the installer
+        (<code>SharkViewer-X.Y.Z-Setup.exe</code>) of each release published on
+        <a href="https://github.com/KyoSharkCode/SharkViewer/releases">GitHub Releases</a>.</li>
+      <li>Only what is built from this project's source code is signed. Third-party libraries shipped
+        with SharkViewer (the video recording ones) are distributed as published by their authors, without signing them
+        with the SharkViewer certificate.</li>
+    </ul>
+
+    <h2>How it is built</h2>
+    <ul>
+      <li>Everything that is signed is built by GitHub Actions from the public source code of the
+        <a href="https://github.com/KyoSharkCode/SharkViewer">KyoSharkCode/SharkViewer</a> repository, with the
+        <code>.github/workflows/build.yml</code> workflow. Nothing built on a personal computer is ever
+        signed.</li>
+      <li>Signing only happens when a release is published: a <code>vX.Y.Z</code> tag on the main
+        branch, which must match the project version.</li>
+      <li>Every signing request is approved manually by an approver before the release is published.</li>
+    </ul>
+
+    <h2>Team roles</h2>
+    <ul>
+      <li><b>Committer and reviewer:</b> KyoSumiVT (<a href="https://github.com/KyoSharkCode">@KyoSharkCode</a>).
+        All changes reach the main branch through pull requests that she reviews.</li>
+      <li><b>Approver:</b> KyoSumiVT.</li>
+    </ul>
+    <p>Team accounts on GitHub and SignPath must use multi-factor authentication.</p>
+
+    <h2>Privacy</h2>
+    <p>This program will not transfer any information to other networked systems: it does not
+      connect to the internet at all. See its <a class="enlace-idioma" href="privacidad.html">privacy policy</a>.</p>
+
+    <h2>Reports</h2>
+    <p>If you think a file signed with the SharkViewer certificate does not come from this project or has
+      been misused, report it on <a href="https://github.com/KyoSharkCode/SharkViewer/issues">GitHub</a>.</p>
+  </div>
+  </div>
+
+  <footer>© 2026 KyoSumiVT · <a class="enlace-idioma" href="./"><span class="es">Descargar SharkViewer</span><span class="en">Download SharkViewer</span></a> · <a class="enlace-idioma" href="privacidad.html"><span class="es">Privacidad</span><span class="en">Privacy</span></a></footer>
+</main>
+<script src="idioma.js"></script>
+</body>
+</html>

@@ -20,7 +20,7 @@ icono. Ver `MARCA.md` en el repositorio.
 | cpal 0.18 | Audio (WASAPI) | Apache 2.0 | — | <https://github.com/RustAudio/cpal> |
 | windows 0.62 | Captura (Media Foundation) y Windows | MIT o Apache 2.0 | — | <https://github.com/microsoft/windows-rs> |
 | ffmpeg-sys-next 9.1 | Enlace con FFmpeg | WTFPL | — | <https://github.com/zmwangx/rust-ffmpeg-sys> |
-| Otras bibliotecas de Rust (`Cargo.lock`) | Varias | MIT, Apache 2.0 o Zlib | — | <https://crates.io> |
+| Otras bibliotecas de Rust (`Cargo.lock`) | Varias | MIT, Apache 2.0, Zlib y otras compatibles con la GPL 3.0 | `crates-rust.html` | <https://crates.io> |
 
 ## Notas
 
@@ -28,7 +28,8 @@ icono. Ver `MARCA.md` en el repositorio.
   `swresample`, `*.dll`), las mismas que usa SharkCut. La compilación incluye componentes
   GPL, así que el conjunto se reparte bajo la GPL 3.0. Ver «Código fuente de FFmpeg» más
   abajo.
-- Las bibliotecas de Rust se compilan dentro de `SharkViewer.exe`.
+- Las bibliotecas de Rust se compilan dentro de `SharkViewer.exe`. La lista completa, con
+  el texto de cada licencia, se genera al compilar cada versión: `crates-rust.html`.
 
 ## Código fuente de FFmpeg
 
