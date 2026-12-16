@@ -19,10 +19,11 @@ fn path(name: &str) -> &'static str {
         "audio" => "M9 18V5l12-2v13M9 18a3 3 0 1 1-6 0a3 3 0 1 1 6 0M21 16a3 3 0 1 1-6 0a3 3 0 1 1 6 0",
         "info" => "M21 12a9 9 0 1 1-18 0a9 9 0 1 1 18 0M12 11v6M12 7.5v.5",
         "carpeta" => "M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z",
+        "desplegar" => "M6 9l6 6 6-6",
+        "ajustes" => "M9.3 5.5 L10.3 5.2 L10.5 2.8 L13.5 2.8 L13.7 5.2 L14.7 5.5 L15.6 6 L17.5 4.5 L19.5 6.5 L18 8.4 L18.5 9.3 L18.8 10.3 L21.2 10.5 L21.2 13.5 L18.8 13.7 L18.5 14.7 L18 15.6 L19.5 17.5 L17.5 19.5 L15.6 18 L14.7 18.5 L13.7 18.8 L13.5 21.2 L10.5 21.2 L10.3 18.8 L9.3 18.5 L8.4 18 L6.5 19.5 L4.5 17.5 L6 15.6 L5.5 14.7 L5.2 13.7 L2.8 13.5 L2.8 10.5 L5.2 10.3 L5.5 9.3 L6 8.4 L4.5 6.5 L6.5 4.5 L8.4 6zM15 12a3 3 0 1 1-6 0a3 3 0 1 1 6 0",
         "corazon" => "M12 20s-7-4.5-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.5-7 10-7 10z",
         // Own to SharkViewer, drawn in the same manner.
         "reducir" => "M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5",
-        "controles" => "M4 6h9M17 6h3M13 4v4M4 12h3M11 12h9M7 10v4M4 18h11M19 18h1M15 16v4",
         _ => "",
     }
 }
@@ -319,7 +320,7 @@ mod tests {
 
     #[test]
     fn every_icon_has_a_drawing() {
-        for name in ["sonido", "silencio", "teclado", "cerrar", "ojo", "ojoCerrado", "ajustar", "restablecer", "video", "audio", "info", "carpeta", "corazon", "reducir", "controles"] {
+        for name in ["sonido", "silencio", "teclado", "cerrar", "ojo", "ojoCerrado", "ajustar", "restablecer", "video", "audio", "info", "carpeta", "corazon", "reducir", "desplegar", "ajustes"] {
             assert!(!parse(path(name)).is_empty(), "{name}");
         }
     }

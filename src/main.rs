@@ -49,6 +49,8 @@ fn options(settings: &Settings, backends: Option<wgpu::Backends>) -> eframe::Nat
 fn main() -> eframe::Result {
     // A second copy brings the first to the front and ends.
     let Some(instance) = shell::single_instance() else { return Ok(()) };
+    // Settings of version 0.1.0 move to the family's folder before being read.
+    sharkviewer::settings::move_old_folder();
     let settings = Settings::load();
 
     // On Windows, Direct3D 12: it can show each picture as soon as it is ready

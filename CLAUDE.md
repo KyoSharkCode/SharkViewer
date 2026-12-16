@@ -43,7 +43,8 @@ corrige aquí.
 - La ventana:
   - `main.rs`: una sola copia, configuración de wgpu (Direct3D 12 primero), abrir la
     ventana.
-  - `app.rs`: la imagen, la barra, el panel de ajustes, los atajos y la grabación.
+  - `app.rs`: la imagen, la barra, el panel de ajustes (con «Acerca de» al final), los
+    atajos y la grabación.
   - `render.rs`: NV12/YUY2/BGRX a color en la GPU y escalado a la ventana.
   - `theme.rs`, `widgets.rs` e `icons.rs`: tema «Marea Profunda», los componentes de
     SharkCut y los trazados de su `Trazos.qml` (con los mismos nombres). Copiados de
@@ -51,8 +52,11 @@ corrige aquí.
   - `shell.rs`: lo propio de Windows (una sola copia, elegir carpeta, abrir una carpeta).
 
 ## Datos
-- Ajustes en `%APPDATA%\SharkViewer\ajustes.txt`. Grabaciones en la carpeta elegida en los
-  ajustes (por defecto `Videos\SharkViewer`).
+- Ajustes en `%APPDATA%\KyoSumiVT\SharkViewer\ajustes.txt`. La 0.1.0 los guardaba en
+  `%APPDATA%\SharkViewer`: `settings::move_old_folder` los mueve al arrancar, antes de
+  leerlos (si la carpeta nueva ya existe, solo copia `ajustes.txt` cuando allí no hay uno:
+  nunca se pierden ni se pisan).
+- Grabaciones en la carpeta elegida en los ajustes (por defecto `Videos\SharkViewer`).
 
 ## Compilar en Windows
 FFmpeg es la misma compilación que la de SharkCut, la «full shared» 9.0.2 de Gyan Doshi

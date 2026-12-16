@@ -31,6 +31,8 @@ const POINTER_IDLE: Duration = Duration::from_secs(2);
 const SIGNAL_TIMEOUT: Duration = Duration::from_millis(1500);
 /// Settings are written this long after the last change.
 const SAVE_DELAY: Duration = Duration::from_secs(1);
+/// The code, the issues and the licences.
+const REPO: &str = "https://github.com/KyoSharkCode/SharkViewer";
 /// After a failure, the sound tries again this often.
 const AUDIO_RETRY: Duration = Duration::from_secs(3);
 
@@ -577,7 +579,7 @@ impl ViewerApp {
             if widgets::icon_button(ui, "ojoCerrado", "", tr("Ocultar la interfaz (H)", "Hide the interface (H)"), false).clicked() {
                 self.toggle_interface();
             }
-            if widgets::icon_button(ui, "controles", "", tr("Ajustes", "Settings"), self.panel_open).clicked() {
+            if widgets::icon_button(ui, "ajustes", "", tr("Ajustes", "Settings"), self.panel_open).clicked() {
                 self.panel_open = !self.panel_open;
                 if self.panel_open {
                     self.refresh_devices();
@@ -631,7 +633,9 @@ impl ViewerApp {
     }
 
     fn panel_contents(&mut self, ui: &mut Ui) {
-        ui.label(RichText::new(tr("Video", "Video")).font(theme::bold(theme::TAM_TEXTO)).color(theme::TEXTO));
+        // The panel's title, then its sections, as SharkCut's property panel.
+        ui.label(RichText::new(tr("Ajustes", "Settings")).font(theme::bold(theme::TAM_TEXTO)).color(theme::TEXTO));
+        widgets::section(ui, tr("Video", "Video"));
 
         // Device, with the button to look for new ones beside it.
         let mut names: Vec<String> = self.devices.iter().map(|d| d.name.clone()).collect();
@@ -681,7 +685,7 @@ impl ViewerApp {
         }
 
         ui.add_space(4.0);
-        ui.label(RichText::new(tr("Audio", "Audio")).font(theme::bold(theme::TAM_TEXTO)).color(theme::TEXTO));
+        widgets::section(ui, tr("Audio", "Audio"));
         let matched = audio::matching_input(&self.settings.device_name, &self.audio_inputs).cloned();
         let mut options = vec![
             match &matched {
@@ -757,7 +761,7 @@ impl ViewerApp {
         self.recording_settings(ui);
 
         ui.add_space(4.0);
-        ui.label(RichText::new(tr("Pantalla", "Display")).font(theme::bold(theme::TAM_TEXTO)).color(theme::TEXTO));
+        widgets::section(ui, tr("Pantalla", "Display"));
         widgets::switch(ui, tr("Sincronización vertical", "Vertical sync"), &mut self.settings.vsync);
         ui.label(
             RichText::new(tr(
@@ -776,11 +780,66 @@ impl ViewerApp {
             self.settings.language = [LanguageChoice::Auto, LanguageChoice::Spanish, LanguageChoice::English][index];
             i18n::set_language(self.settings.language.language());
         }
+
+        ui.add_space(4.0);
+        self.about(ui);
+    }
+
+    /// "Acerca de", as in SharkTools: version, licence and trademark, who made it
+    /// and where the code is. No Ko-fi here: that lives only on the download page.
+    fn about(&mut self, ui: &mut Ui) {
+        widgets::section(ui, tr("Acerca de", "About"));
+        ui.label(RichText::new("SharkViewer").font(theme::bold(22.0)).color(theme::TEXTO));
+        let version = trf("Versión {} · © 2026 KyoSumiVT", "Version {} · © 2026 KyoSumiVT", &[env!("CARGO_PKG_VERSION")]);
+        ui.label(RichText::new(version).font(theme::body(theme::TAM_TEXTO_PEQUENO)).color(theme::TEXTO_SECUNDARIO));
+        let small = |text: &str| RichText::new(text).font(theme::body(theme::TAM_TEXTO_PEQUENO)).color(theme::TEXTO_SECUNDARIO);
+        ui.add(
+            egui::Label::new(small(tr(
+                "Software libre bajo la licencia GPL 3.0. El nombre, el logotipo y el icono son una marca de \
+                 KyoSumiVT y no entran en la GPL. No recoge datos ni se conecta a internet: lo que capturas no sale \
+                 de tu equipo.",
+                "Free software under the GPL 3.0 licence. The name, the logo and the icon are a trademark of \
+                 KyoSumiVT and are not covered by the GPL. It collects no data and does not connect to the internet: \
+                 what you capture never leaves your computer.",
+            )))
+            .wrap(),
+        );
+        ui.label(RichText::new(tr("¿Quién es KyoSumi?", "Who is KyoSumi?")).font(theme::bold(theme::TAM_TEXTO)).color(theme::TEXTO));
+        ui.add(
+            egui::Label::new(small(tr(
+                "Soy Kyo Sumi, VTuber (KyoSumiVT en Twitch, Kick, YouTube y TikTok) y creadora de SharkViewer y de \
+                 SharkTools, una suite de apps pensadas para hacerle la vida más fácil a quien crea contenido. No soy \
+                 desarrolladora: las ideo, las diseño y las pruebo, y están hechas con inteligencia artificial, con la \
+                 ayuda de Zoe (Claude, de Anthropic). Puedes bajar cada app por separado o la suite completa. ¡Gracias \
+                 por estar aquí!",
+                "I am Kyo Sumi, a VTuber (KyoSumiVT on Twitch, Kick, YouTube and TikTok) and the creator of SharkViewer \
+                 and SharkTools, a suite of apps made to make life easier for people who create content. I am not a \
+                 developer: I come up with them, design them and test them, and they are made with artificial \
+                 intelligence, with the help of Zoe (Claude, by Anthropic). You can get each app on its own or the \
+                 whole suite. Thank you for being here!",
+            )))
+            .wrap(),
+        );
+        // Links open in the browser: SharkViewer itself never connects.
+        ui.horizontal_wrapped(|ui| {
+            ui.spacing_mut().item_spacing.x = 14.0;
+            let open = |ui: &Ui, url: &str| ui.ctx().open_url(egui::OpenUrl::new_tab(url));
+            if widgets::text_button(ui, tr("Código en GitHub", "Code on GitHub"), theme::ACENTO).clicked() {
+                open(ui, REPO);
+            }
+            if widgets::text_button(ui, tr("Reportar un error o proponer una idea", "Report a bug or suggest an idea"), theme::ACENTO).clicked() {
+                open(ui, &format!("{REPO}/issues"));
+            }
+            // The libraries inside SharkViewer and their licences.
+            if widgets::text_button(ui, tr("Licencias", "Licences"), theme::ACENTO).clicked() {
+                open(ui, &format!("{REPO}/blob/main/licenses/LEEME.md"));
+            }
+        });
     }
 
     fn recording_settings(&mut self, ui: &mut Ui) {
         ui.add_space(4.0);
-        ui.label(RichText::new(tr("Grabación", "Recording")).font(theme::bold(theme::TAM_TEXTO)).color(theme::TEXTO));
+        widgets::section(ui, tr("Grabación", "Recording"));
         let folder = self.record_folder();
         ui.vertical(|ui| {
             ui.spacing_mut().item_spacing.y = 4.0;
@@ -849,7 +908,7 @@ impl ViewerApp {
         ];
         let modal = egui::Modal::new(egui::Id::unique("atajos"))
             .backdrop_color(theme::VELO)
-            .frame(egui::Frame::NONE.fill(theme::PANEL).stroke(Stroke::new(1.0, theme::BORDE)).corner_radius(theme::RADIO).inner_margin(egui::Margin::same(18)))
+            .frame(egui::Frame::NONE.fill(theme::PANEL).stroke(Stroke::new(1.0, theme::BORDE)).corner_radius(theme::RADIO).inner_margin(egui::Margin::same(22)))
             .show(ctx, |ui| {
                 ui.set_width(380.0);
                 ui.label(RichText::new(tr("Atajos de teclado", "Keyboard shortcuts")).font(theme::bold(theme::TAM_TITULO)).color(theme::TEXTO));
@@ -936,13 +995,12 @@ impl eframe::App for ViewerApp {
     }
 }
 
-/// The encoder as people know it.
+/// Where the recording is encoded, in general terms: no names of encoders or
+/// of other people's software in the interface.
 fn encoder_label(name: &str) -> String {
-    match name {
-        "h264_nvenc" => "NVIDIA NVENC".into(),
-        "h264_amf" => "AMD AMF".into(),
-        "h264_qsv" => "Intel Quick Sync".into(),
-        "libx264" => tr("x264 (procesador)", "x264 (processor)").into(),
-        other => other.into(),
+    if name.starts_with("lib") {
+        tr("el procesador", "the processor").into()
+    } else {
+        tr("la tarjeta gráfica", "the graphics card").into()
     }
 }

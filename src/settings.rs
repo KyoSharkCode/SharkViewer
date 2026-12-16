@@ -4,7 +4,7 @@
 //! Stored as `clave=valor` lines in `ajustes.txt` inside the user's
 //! configuration folder (`%APPDATA%\SharkViewer` on Windows).
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use crate::i18n::{self, Language};
 use crate::video::VideoMode;
@@ -150,18 +150,60 @@ impl Default for Settings {
     }
 }
 
-/// SharkViewer's own folder for settings, created on demand.
-pub fn config_dir() -> Option<PathBuf> {
-    let base = if cfg!(windows) {
+/// Where every Shark app keeps its own folder, inside the user's data folder.
+const DATA_FOLDER: &str = "KyoSumiVT";
+const APP_FOLDER: &str = "SharkViewer";
+const SETTINGS_FILE: &str = "ajustes.txt";
+
+/// The user's data folder: `%APPDATA%` on Windows.
+fn data_base() -> Option<PathBuf> {
+    if cfg!(windows) {
         std::env::var_os("APPDATA").map(PathBuf::from)
     } else {
         std::env::var_os("XDG_CONFIG_HOME")
             .map(PathBuf::from)
             .or_else(|| std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".config")))
-    };
-    let dir = base?.join("SharkViewer");
+    }
+}
+
+/// SharkViewer's own folder for settings (`%APPDATA%\KyoSumiVT\SharkViewer`),
+/// created on demand.
+pub fn config_dir() -> Option<PathBuf> {
+    let dir = data_base()?.join(DATA_FOLDER).join(APP_FOLDER);
     std::fs::create_dir_all(&dir).ok()?;
     Some(dir)
+}
+
+/// Version 0.1.0 kept its settings in `%APPDATA%\SharkViewer`; they move to
+/// the family's folder. Call it once on starting, before anything reads or
+/// writes the settings.
+pub fn move_old_folder() {
+    if let Some(base) = data_base() {
+        move_folder(&base.join(APP_FOLDER), &base.join(DATA_FOLDER).join(APP_FOLDER));
+    }
+}
+
+/// Moves `old` to `new`. If `new` already exists, or the folder cannot be
+/// moved whole, only the settings file is carried over, and only when `new`
+/// has none: settings are never lost and never overwritten.
+fn move_folder(old: &Path, new: &Path) {
+    if !old.is_dir() {
+        return;
+    }
+    if !new.exists() {
+        if let Some(parent) = new.parent() {
+            let _ = std::fs::create_dir_all(parent);
+        }
+        if std::fs::rename(old, new).is_ok() {
+            return;
+        }
+    }
+    let (old_file, new_file) = (old.join(SETTINGS_FILE), new.join(SETTINGS_FILE));
+    if old_file.is_file() && !new_file.exists() && std::fs::create_dir_all(new).is_ok() && std::fs::copy(&old_file, &new_file).is_ok() {
+        let _ = std::fs::remove_file(&old_file);
+        // Fails, and keeps the folder, when anything else is in it.
+        let _ = std::fs::remove_dir(old);
+    }
 }
 
 fn flag(value: &str) -> Option<bool> {
@@ -279,14 +321,14 @@ impl Settings {
 
     pub fn load() -> Settings {
         config_dir()
-            .and_then(|dir| std::fs::read_to_string(dir.join("ajustes.txt")).ok())
+            .and_then(|dir| std::fs::read_to_string(dir.join(SETTINGS_FILE)).ok())
             .map(|text| Settings::from_text(&text))
             .unwrap_or_default()
     }
 
     pub fn save(&self) {
         if let Some(dir) = config_dir() {
-            let _ = std::fs::write(dir.join("ajustes.txt"), self.to_text());
+            let _ = std::fs::write(dir.join(SETTINGS_FILE), self.to_text());
         }
     }
 }
@@ -338,5 +380,61 @@ mod tests {
     fn the_default_is_ready_for_a_first_run() {
         assert_eq!(Settings::from_text(""), Settings::default());
         assert!(Settings::default().show_interface);
+    }
+
+    /// A fresh folder for one test.
+    fn scratch(name: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("sharkviewer-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    #[test]
+    fn the_old_folder_moves_whole() {
+        let base = scratch("mover");
+        let (old, new) = (base.join("SharkViewer"), base.join("KyoSumiVT").join("SharkViewer"));
+        std::fs::create_dir_all(&old).unwrap();
+        std::fs::write(old.join(SETTINGS_FILE), "volumen=40\n").unwrap();
+        move_folder(&old, &new);
+        assert!(!old.exists());
+        assert_eq!(std::fs::read_to_string(new.join(SETTINGS_FILE)).unwrap(), "volumen=40\n");
+        std::fs::remove_dir_all(&base).unwrap();
+    }
+
+    #[test]
+    fn settings_already_in_the_new_folder_are_not_overwritten() {
+        let base = scratch("no-pisar");
+        let (old, new) = (base.join("SharkViewer"), base.join("KyoSumiVT").join("SharkViewer"));
+        std::fs::create_dir_all(&old).unwrap();
+        std::fs::create_dir_all(&new).unwrap();
+        std::fs::write(old.join(SETTINGS_FILE), "volumen=40\n").unwrap();
+        std::fs::write(new.join(SETTINGS_FILE), "volumen=90\n").unwrap();
+        move_folder(&old, &new);
+        assert_eq!(std::fs::read_to_string(new.join(SETTINGS_FILE)).unwrap(), "volumen=90\n");
+        assert!(old.join(SETTINGS_FILE).exists(), "lo antiguo se queda donde estaba");
+        std::fs::remove_dir_all(&base).unwrap();
+    }
+
+    #[test]
+    fn an_empty_new_folder_still_gets_the_old_settings() {
+        let base = scratch("vacia");
+        let (old, new) = (base.join("SharkViewer"), base.join("KyoSumiVT").join("SharkViewer"));
+        std::fs::create_dir_all(&old).unwrap();
+        std::fs::create_dir_all(&new).unwrap();
+        std::fs::write(old.join(SETTINGS_FILE), "volumen=40\n").unwrap();
+        move_folder(&old, &new);
+        assert_eq!(std::fs::read_to_string(new.join(SETTINGS_FILE)).unwrap(), "volumen=40\n");
+        assert!(!old.exists());
+        std::fs::remove_dir_all(&base).unwrap();
+    }
+
+    #[test]
+    fn without_an_old_folder_nothing_happens() {
+        let base = scratch("nada");
+        let new = base.join("KyoSumiVT").join("SharkViewer");
+        move_folder(&base.join("SharkViewer"), &new);
+        assert!(!new.exists());
+        std::fs::remove_dir_all(&base).unwrap();
     }
 }

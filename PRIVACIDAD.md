@@ -22,12 +22,16 @@ auriculares y, si grabas, a la carpeta que elijas.
   para reproducirla en la salida que elijas. Solo mientras SharkViewer está abierto.
 - **Tu tarjeta gráfica**, para mostrar la imagen y, si grabas, para codificar el video.
 
+Los enlaces de «Acerca de» (el código, los errores y las licencias en GitHub) se abren en
+tu navegador solo si los pulsas; SharkViewer no se conecta por sí misma.
+
 ## Lo que se guarda en tu equipo
 
 - **Tus ajustes**: el dispositivo y el formato elegidos, el audio, el volumen, la
   pantalla completa y la posición de la ventana, la carpeta y la calidad de las
   grabaciones, el idioma y si la interfaz está visible. Están en
-  `%APPDATA%\SharkViewer\ajustes.txt`.
+  `%APPDATA%\KyoSumiVT\SharkViewer\ajustes.txt` (la versión 0.1.0 los guardaba en
+  `%APPDATA%\SharkViewer`; al abrir una versión nueva se mueven solos).
 - **Tus grabaciones**, solo si grabas: en la carpeta que elijas en los ajustes (por
   defecto, `Videos\SharkViewer`). Desinstalar SharkViewer no las borra.
 
@@ -70,11 +74,16 @@ screen, to your speakers or headphones and, if you record, to the folder you cho
   to play it on the output you choose. Only while SharkViewer is open.
 - **Your graphics card**, to show the picture and, if you record, to encode the video.
 
+The links in "About" (the code, the issues and the licences on GitHub) open in your
+browser only if you click them; SharkViewer never connects by itself.
+
 ### What is kept on your computer
 
 - **Your settings**: the chosen device and format, the audio, the volume, fullscreen and
   the window position, the recordings folder and quality, the language and whether the
-  interface is shown. They are in `%APPDATA%\SharkViewer\ajustes.txt`.
+  interface is shown. They are in `%APPDATA%\KyoSumiVT\SharkViewer\ajustes.txt` (version
+  0.1.0 kept them in `%APPDATA%\SharkViewer`; they move by themselves when a newer version
+  opens).
 - **Your recordings**, only if you record: in the folder you choose in the settings (by
   default, `Videos\SharkViewer`). Uninstalling SharkViewer does not delete them.
 

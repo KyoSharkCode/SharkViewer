@@ -11,7 +11,7 @@ use std::ptr;
 use ffmpeg_sys_next::*;
 
 use super::{Plan, Sink, AUDIO_CHANNELS, AUDIO_RATE};
-use crate::i18n::{tr, trf};
+use crate::i18n::tr;
 
 /// The video encoders to try, best first.
 const VIDEO_ENCODERS: [&str; 4] = ["h264_nvenc", "h264_amf", "h264_qsv", "libx264"];
@@ -175,7 +175,14 @@ impl FfmpegSink {
                 }
             }
         }
-        Err(trf("Ningún codificador de video funcionó ({})", "No video encoder worked ({})", &[&failures.join("; ")]))
+        // The details name other people's encoders: they go to the error output for
+        // whoever debugs, and the interface says what happened in general terms.
+        eprintln!("video encoders: {}", failures.join("; "));
+        Err(tr(
+            "Ni la tarjeta gráfica ni el procesador pudieron codificar el video.",
+            "Neither the graphics card nor the processor could encode the video.",
+        )
+        .into())
     }
 
     unsafe fn open_audio(&mut self) -> Result<(), String> {
@@ -183,7 +190,7 @@ impl FfmpegSink {
         unsafe {
             let codec = avcodec_find_encoder_by_name(c("aac").as_ptr());
             if codec.is_null() {
-                return Err(tr("FFmpeg no tiene el codificador AAC.", "FFmpeg has no AAC encoder.").into());
+                return Err(tr("No se encontró el codificador de audio.", "The audio encoder was not found.").into());
             }
             let context = avcodec_alloc_context3(codec);
             let ctx = &mut *context;
