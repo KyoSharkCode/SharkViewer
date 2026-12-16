@@ -17,7 +17,7 @@ name = "SharkViewer"
 path = "src/main.rs"
 
 [dependencies]
-eframe = { version = "0.37", default-features = false, features = ["wgpu", "default_fonts", "accesskit", "x11", "wayland"] }
+eframe = { version = "0.37", default-features = false, features = ["wgpu", "default_fonts", "accesskit", "links", "x11", "wayland"] }
 bytemuck = "1"
 image = { version = "0.25", default-features = false, features = ["png"] }
 cpal = "0.18"

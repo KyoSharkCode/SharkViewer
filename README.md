@@ -84,7 +84,7 @@ me encuentras en directo como KyoSumiVT. ¡Bienvenid@ a la manada! 💙
 
 No recoge datos ni se conecta a internet: no hay cuentas, publicidad ni telemetría. La
 imagen y el sonido de tu capturadora solo van a tu pantalla, a tus altavoces y, si grabas,
-a la carpeta que elijas. Sus ajustes se guardan en `%APPDATA%\SharkViewer`. Todos los
+a la carpeta que elijas. Sus ajustes se guardan en `%APPDATA%\KyoSumiVT\SharkViewer`. Todos los
 detalles, en la [política de privacidad](PRIVACIDAD.md).
 
 ¿Has encontrado un error o tienes una idea? Mira cómo contarlo en

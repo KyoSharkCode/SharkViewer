@@ -99,6 +99,34 @@ pub fn record_button(ui: &mut Ui, recording: bool, help: &str) -> Response {
     hover_help(response.on_hover_cursor(CursorIcon::PointingHand), help)
 }
 
+/// The heading of a section of a panel ("TRANSICIÓN" in SharkCut): capitals,
+/// small, in the disabled-text colour, letter spacing 0.6.
+pub fn section(ui: &mut Ui, text: &str) {
+    let mut job = egui::text::LayoutJob::default();
+    job.append(
+        &text.to_uppercase(),
+        0.0,
+        egui::TextFormat { font_id: theme::body(theme::TAM_TEXTO_PEQUENO), color: theme::TEXTO_DESACTIVADO, extra_letter_spacing: 0.6, ..Default::default() },
+    );
+    ui.label(job);
+}
+
+/// A quiet action written as text, underlined under the pointer (as in SharkTools).
+pub fn text_button(ui: &mut Ui, text: &str, color: Color32) -> Response {
+    let galley = ui.painter().layout_no_wrap(text.to_string(), theme::body(theme::TAM_TEXTO), color);
+    let (rect, response) = ui.allocate_exact_size(galley.size() + vec2(4.0, 8.0), Sense::click());
+    if ui.is_rect_visible(rect) {
+        let origin = rect.center() - galley.size() / 2.0;
+        let (width, height) = (galley.size().x, galley.size().y);
+        ui.painter().galley(origin, galley, color);
+        if response.hovered() {
+            let y = origin.y + height + 0.5;
+            ui.painter().line_segment([pos2(origin.x, y), pos2(origin.x + width, y)], Stroke::new(1.0, color));
+        }
+    }
+    response.on_hover_cursor(CursorIcon::PointingHand)
+}
+
 /// The small label in capitals over a control, with SharkCut's spacing.
 pub fn caption(ui: &mut Ui, text: &str) {
     let mut job = egui::text::LayoutJob::default();
@@ -130,10 +158,9 @@ pub fn selector(ui: &mut Ui, id: &str, label: &str, options: &[String], selected
             let galley = ui.painter().layout(text.to_string(), theme::body(theme::TAM_TEXTO), theme::TEXTO, f32::INFINITY);
             let painter = ui.painter().with_clip_rect(text_rect);
             painter.galley(pos2(text_rect.left(), rect.center().y - galley.size().y / 2.0), galley, theme::TEXTO);
-            // The "▾" of SharkCut, drawn: not every font on Windows has it.
-            let tip = pos2(rect.right() - 13.0, rect.center().y + 2.5);
-            let arrow = vec![tip + vec2(-4.0, -5.0), tip + vec2(4.0, -5.0), tip];
-            ui.painter().add(egui::Shape::convex_polygon(arrow, theme::TEXTO_SECUNDARIO, Stroke::NONE));
+            // SharkCut's "desplegar" icon, 12 px.
+            let arrow = Rect::from_center_size(pos2(rect.right() - 16.0, rect.center().y), vec2(12.0, 12.0));
+            icons::paint(ui.painter(), arrow, "desplegar", theme::TEXTO_SECUNDARIO);
         }
         let frame = Frame::NONE
             .fill(theme::PANEL)
@@ -153,7 +180,8 @@ pub fn selector(ui: &mut Ui, id: &str, label: &str, options: &[String], selected
                     for (index, option) in options.iter().enumerate() {
                         let (row, row_response) = ui.allocate_exact_size(vec2(width - 4.0, 30.0), Sense::click());
                         let highlighted = row_response.hovered() || selected == Some(index);
-                        ui.painter().rect_filled(row, 0.0, if highlighted { theme::PANEL_ELEVADO } else { theme::PANEL });
+                        // List rows: corner radius 3, as in the family's lists.
+                        ui.painter().rect_filled(row, 3.0, if highlighted { theme::PANEL_ELEVADO } else { theme::PANEL });
                         let color = if selected == Some(index) { theme::ACENTO } else { theme::TEXTO };
                         let clipped = ui.painter().with_clip_rect(row.shrink2(vec2(10.0, 0.0)));
                         clipped.text(pos2(row.left() + 10.0, row.center().y), Align2::LEFT_CENTER, option, theme::body(theme::TAM_TEXTO), color);

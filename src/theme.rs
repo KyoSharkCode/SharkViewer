@@ -92,7 +92,9 @@ pub fn install(ctx: &egui::Context) {
         let visuals = &mut style.visuals;
         *visuals = egui::Visuals::dark();
         visuals.panel_fill = FONDO;
-        visuals.window_fill = PANEL;
+        // egui draws tooltips and pop-ups with the window fill: the raised panel,
+        // as SharkCut's tooltips. Dialogs and menus here set their own fill.
+        visuals.window_fill = PANEL_ELEVADO;
         visuals.extreme_bg_color = FONDO;
         visuals.override_text_color = Some(TEXTO);
         visuals.hyperlink_color = ACENTO;
@@ -100,7 +102,8 @@ pub fn install(ctx: &egui::Context) {
         visuals.selection.stroke.color = TEXTO;
         visuals.window_stroke = egui::Stroke::new(1.0, BORDE);
         visuals.window_corner_radius = RADIO.into();
-        visuals.menu_corner_radius = RADIO.into();
+        // Pop-up menus and tooltips: corner radius 4 (windows and dialogs keep 6).
+        visuals.menu_corner_radius = 4.into();
         visuals.window_shadow = egui::Shadow::NONE;
         visuals.popup_shadow = egui::Shadow::NONE;
         visuals.widgets.noninteractive.bg_stroke.color = BORDE;
